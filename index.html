@@ -218,44 +218,42 @@ function vHome() {
   const lack = e.monthlyPay - e.debtMonthIn;
   const mon = MONTHS[+monthKey().slice(5) - 1];
   const capTotal = e.cap + e.invested;
-  const pend = `
+  const spentPct = e.monIn > 0 ? Math.round(e.monOut / e.monIn * 100) : null;
+  return `<div class="wrap">
+    <div class="top"><div style="flex:1"><div class="sub">${monthName(monthKey())}</div><h1>Twinky</h1></div>
+      <a class="round" href="#/settings" aria-label="Настройки"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#15171A" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></a></div>
+
     <div class="hero" style="background:#3B1A73">
       <div class="mini"><span class="lbl" style="color:#DCD0F7;opacity:1">Доход за ${mon}</span><span class="big">${rub(e.monIn)}</span></div>
       <div class="grid2">
-        <a class="mini" href="#/history"><span style="color:#FDBA74;opacity:1">Расходы</span><span style="font-size:20px;font-weight:700">${rub(e.monOut)}</span></a>
+        <a class="mini" href="#/history"><span style="color:${spentPct != null && spentPct > 100 ? '#FCA5A5' : '#FDBA74'};opacity:1">Расходы${spentPct != null ? ' · ' + spentPct + '% дохода' : ''}</span><span style="font-size:20px;font-weight:700">${rub(e.monOut)}</span></a>
         <a class="mini" href="#/capital"><span style="color:#86EFAC;opacity:1">Капитал ${+s.pct_cap}%</span><span style="font-size:20px;font-weight:700">${rub(capTotal)}</span></a>
       </div>
       ${e.pending > 0 ? `<span style="font-size:13px;color:#DCD0F7">Пришло ${rub(e.pending)} — отложи ${rub(e.pendDebt)} на долги и ${rub(e.pendCap)} в капитал</span>
       <button class="btn white" data-a="setaside">Разложил по конвертам</button>` : ''}
-    </div>`;
-  return `<div class="wrap">
-    <div class="top"><div style="flex:1"><div class="sub">${monthName(monthKey())}</div><h1>Twinky</h1></div>
-      <a class="round" href="#/settings" aria-label="Настройки"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#15171A" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></a></div>
-    ${pend}
-    <a class="card" href="#/history" style="flex-direction:row;align-items:center;gap:12px">
-      <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b>Расходы на еду</b><span class="note">${e.monOut ? Math.round(e.monFood / e.monOut * 100) + '% всех расходов за ' + mon : 'за ' + mon}</span></span>
-      <span style="font-weight:700;font-size:17px;white-space:nowrap">${rub(e.monFood)}</span></a>
-    <details class="env" id="env" ${envOpen ? 'open' : ''}>
-      <summary class="card" style="flex-direction:row;align-items:center;gap:12px">
-        <span style="flex:1;display:flex;flex-direction:column;gap:4px"><b style="font-size:17px">Конверты</b>
-          <span class="note"><span style="white-space:nowrap">Быт ${rub(e.byt)}</span> · <span style="white-space:nowrap">Долги ${rub(e.debt)}</span> · <span style="white-space:nowrap">Капитал ${rub(e.cap)}</span></span></span>
-        <svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5B6068" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-      </summary>
-      <div class="env-body">
-    <div class="card"><div class="row"><span class="t">Быт · ${+s.pct_byt}%</span><span class="v">${rub(e.byt)}</span></div>
-      ${bar(e.bytMonthIn ? e.bytMonthOut / e.bytMonthIn * 100 : 0, '#2F5BD3', '#E6EAF5')}
-      <span class="note">В этом месяце потрачено ${rub(e.bytMonthOut)} из ${rub(e.bytMonthIn)}</span></div>
-    <div class="card"><div class="row"><span class="t">Долги · ${+s.pct_debt}%</span><span class="v">${rub(e.debt)}</span></div>
-      <span class="note">Платежи по долгам в месяц: ${rub(e.monthlyPay)}${e.debt > 0 ? ' · свободный остаток можно отправить досрочно' : ''}</span>
-      ${e.debtMonthIn > 0 && lack > 0 ? `<div class="warn">До платежей в этом месяце не хватает ${rub(lack)}. Подними процент «Долги» в настройках примерно до ${Math.ceil(e.monthlyPay / (e.debtMonthIn / (+s.pct_debt / 100)) * 100)}%.</div>` : ''}</div>
+    </div>
+
+    <a class="card" href="#/history" style="flex-direction:row;align-items:center;gap:12px;background:#FFEEDF">
+      <span style="width:40px;height:40px;border-radius:12px;background:#F97316;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v8M5 3v4a2 2 0 004 0V3M7 11v10M17 21V3c-2 1.5-3 4-3 7v3h3"/></svg></span>
+      <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b>Расходы на еду</b><span class="note" style="color:#7A4A21">${e.monOut ? Math.round(e.monFood / e.monOut * 100) + '% всех расходов' : 'за ' + mon}</span></span>
+      <span style="font-weight:700;font-size:16px;white-space:nowrap">${rub(e.monFood)}</span></a>
+
+    <h2 style="margin:12px 0 0">Конверты</h2>
     <a class="card" href="#/capital"><div class="row"><span class="t">Капитал · ${+s.pct_cap}%</span><span class="v">${rub(e.cap)}</span></div>
       <span class="note">Не тратится · ${e.cap > 0 ? 'ждёт инвестирования' : 'всё вложено'}</span></a>
-      </div>
-    </details>
+    <div class="card"><div class="row"><span class="t">Долги · ${+s.pct_debt}%</span><span class="v">${rub(e.debt)}</span></div>
+      ${bar(e.monthlyPay ? Math.min(e.debtMonthIn / e.monthlyPay * 100, 100) : 0, '#C2410C', '#F7E6DA')}
+      <span class="note">Платежи по долгам в месяц: ${rub(e.monthlyPay)}${e.debt > 0 ? ' · остаток в досрочное погашение' : ''}</span>
+      ${e.debtMonthIn > 0 && lack > 0 ? `<div class="warn">До платежей в этом месяце не хватает ${rub(lack)}. Подними процент «Долги» в настройках примерно до ${Math.ceil(e.monthlyPay / (e.debtMonthIn / (+s.pct_debt / 100)) * 100)}%.</div>` : ''}</div>
+    <div class="card"><div class="row"><span class="t">Быт · ${+s.pct_byt}%</span><span class="v">${rub(e.byt)}</span></div>
+      ${bar(e.bytMonthIn ? e.bytMonthOut / e.bytMonthIn * 100 : 0, '#2F5BD3', '#E6EAF5')}
+      <span class="note">Потрачено ${rub(e.bytMonthOut)} из ${rub(e.bytMonthIn)}</span></div>
+
     <a class="card" href="#/assets" style="flex-direction:row;align-items:center;gap:12px">
       <span style="width:40px;height:40px;border-radius:12px;background:#EDE7FA;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3B1A73" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M17 7.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 2.7 5 3.2 5 1.4 5 3.3-2.2 3-5 3-5-1.1-5-3"/></svg></span>
       <span style="flex:1;display:flex;flex-direction:column;gap:2px"><span class="t" style="font-weight:600">Активы</span><span class="note">${D.sources.length} ${plural(D.sources.length, 'источник', 'источника', 'источников')} дохода</span></span>
-      <span class="v" style="font-weight:700">${rub(e.income)}</span></a>
+      <span class="v" style="font-weight:700">${rub(e.income)}</span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5B6068" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
   </div>`;
 }
 const plural = (n, a, b, c) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? b : c; };
