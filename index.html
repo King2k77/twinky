@@ -1134,19 +1134,26 @@ document.addEventListener('click', async (ev) => {
   if (a === 'sch-auto') {
     const d = D.debts.find((x) => String(x.id) === v);
     const existing = D.schedule.filter((x) => String(x.debt_id) === v).sort((p, q) => p.due_date.localeCompare(q.due_date));
-    let left = +d.balance, mon = +d.monthly;
-    if (existing.length) {
-      const last = existing[existing.length - 1];
-      left = last.remaining != null ? +last.remaining : left - existing.filter((x) => !x.paid).reduce((s, x) => s + +x.amount, 0);
-    }
-    if (!(left > 0 && mon > 0)) { toast('Нужны долг и платёж в месяц'); return; }
+    const mon = +d.monthly;
+    if (!(mon > 0)) { toast('Укажи платёж в месяц в настройках долга'); return; }
+    const end = d.last_date && d.kind !== 'card' ? d.last_date : null;
+    const day = d.pay_day || (end ? +end.slice(8, 10) : new Date().getDate());
+    const onDay = (ym) => { const [y, m] = ym.split('-').map(Number); const last = new Date(y, m, 0).getDate(); return ym + '-' + String(Math.min(day, last)).padStart(2, '0'); };
     let start;
-    if (existing.length) start = addMonths(existing[existing.length - 1].due_date, 1);
-    else { const t = new Date(); const day = d.pay_day || t.getDate(); let s = new Date(t.getFullYear(), t.getMonth(), Math.min(day, 28)); if (s < t) s = new Date(t.getFullYear(), t.getMonth() + 1, Math.min(day, 28)); s.setMinutes(s.getMinutes() - s.getTimezoneOffset()); start = s.toISOString().slice(0, 10); if (d.pay_day > 28) start = start.slice(0, 8) + String(d.pay_day).padStart(2, '0'); }
-    const rows = []; let date = start;
-    while (left > 0.005 && rows.length < 360) { const pay = Math.min(mon, left); left = Math.round((left - pay) * 100) / 100; rows.push({ debt_id: +v, due_date: date, amount: pay, remaining: left }); date = addMonths(date, 1); }
-    if (!confirm(`Добавить ${rows.length} ${plural(rows.length, 'платёж', 'платежа', 'платежей')} до ${dateRu(rows[rows.length - 1].due_date)}?`)) return;
-    return act(async () => { await ins('tw_debt_schedule', rows); await upd('tw_debts', v, { last_date: rows[rows.length - 1].due_date }); }, 'График заполнен');
+    if (existing.length) start = onDay(addMonths(existing[existing.length - 1].due_date.slice(0, 8) + '01', 1).slice(0, 7));
+    else { const t = today(); start = onDay(t.slice(0, 7)); if (start < t) start = onDay(addMonths(t.slice(0, 8) + '01', 1).slice(0, 7)); }
+    const rows = [];
+    if (end) {
+      for (let i = 0; rows.length < 400; i++) { const dt = onDay(addMonths(start.slice(0, 8) + '01', i).slice(0, 7)); if (dt > end) break; rows.push({ debt_id: +v, due_date: dt, amount: mon, remaining: null }); }
+      if (!rows.length) { toast('График уже доходит до последнего платежа'); return; }
+    } else {
+      let left = +d.balance;
+      if (existing.length) { const last = existing[existing.length - 1]; left = last.remaining != null ? +last.remaining : left - existing.filter((x) => !x.paid).reduce((t, x) => t + +x.amount, 0); }
+      if (!(left > 0)) { toast('Долг уже закрыт графиком'); return; }
+      for (let i = 0; left > 0.005 && rows.length < 360; i++) { const pay = Math.min(mon, left); left = Math.round((left - pay) * 100) / 100; rows.push({ debt_id: +v, due_date: onDay(addMonths(start.slice(0, 8) + '01', i).slice(0, 7)), amount: pay, remaining: left }); }
+    }
+    if (!confirm(`Добавить ${rows.length} ${plural(rows.length, 'платёж', 'платежа', 'платежей')} по ${rub(mon)} до ${dateRu(rows[rows.length - 1].due_date)}?`)) return;
+    return act(() => ins('tw_debt_schedule', rows), 'График заполнен');
   }
   if (a === 'sch-clear') { if (!confirm('Удалить весь график этого долга?')) return; return act(() => api('tw_debt_schedule?debt_id=eq.' + v, { method: 'DELETE' }), 'График очищен'); }
 
