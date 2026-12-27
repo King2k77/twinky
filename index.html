@@ -71,7 +71,7 @@ label.f textarea{height:80px;padding:12px 14px}
 .ok{background:#DCFCE7;color:#14532D;border-radius:14px;padding:12px 14px;font-size:13px}
 .nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #E3E5DF;padding-bottom:env(safe-area-inset-bottom);z-index:5}
 .nav .in{max-width:520px;margin:0 auto;display:flex;justify-content:space-around;align-items:center;height:68px}
-.nav a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:#5B6068;min-width:56px}
+.nav a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:#5B6068;min-width:50px}
 .nav a.on{color:#15171A;font-weight:600}
 .nav a.plus{width:56px;height:56px;border-radius:28px;background:#15171A;margin-top:-26px;justify-content:center;box-shadow:0 6px 16px rgba(21,23,26,.25)}
 .toast{z-index:40!important;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(100px + env(safe-area-inset-bottom));background:#15171A;color:#fff;padding:12px 18px;border-radius:14px;font-size:14px;z-index:20;max-width:90%;text-align:center}
@@ -107,6 +107,7 @@ details.env .env-body{display:flex;flex-direction:column;gap:12px;margin-top:12p
   <a href="#/add" class="plus" aria-label="Добавить операцию"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
   <a href="#/debts" data-r="debts"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M4 10h16"/></svg>Долги</a>
   <a href="#/capital" data-r="capital"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 18l5-6 4 3 7-8"/><path d="M15 7h5v5"/></svg>Капитал</a>
+  <a href="#/calc" data-r="calc"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v4"/></svg>Расчёт</a>
 </div></nav>
 
 <script>
@@ -872,6 +873,92 @@ document.addEventListener('input', (e) => {
   const box = document.getElementById('is-check'); if (box) box.innerHTML = incSplitCheck(o);
 });
 
+// ---------- калькулятор долгов ----------
+let calcSt = null; // {mode, monthly, lump, order, target}
+const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const MONTHS_GEN = ['январю', 'февралю', 'марту', 'апрелю', 'маю', 'июню', 'июлю', 'августу', 'сентябрю', 'октябрю', 'ноябрю', 'декабрю'];
+const ymAdd = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+const ymShort = (ym) => MONTHS_SHORT[+ym.slice(5) - 1] + ' ' + ym.slice(0, 4);
+const ymGen = (ym) => MONTHS_GEN[+ym.slice(5) - 1] + ' ' + ym.slice(0, 4);
+const ymDiff = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5) - +a.slice(5));
+function calcDebts() { return D.debts.filter((d) => +d.balance > 0).map((d) => ({ id: d.id, name: d.name, bal: +d.balance, min: Math.min(+d.monthly || 0, +d.balance), rate: d.rate != null && d.rate !== '' ? +d.rate : null })); }
+// без процентов: каждый месяц платим минимумы, остаток бюджета — в долг по очереди; закрытый долг освобождает свой платёж
+function simulate(budget, lump, order) {
+  const ds = calcDebts().map((d) => Object.assign({}, d));
+  const prio = ds.slice().sort(order === 'rate' ? (a, b) => (b.rate ?? -1) - (a.rate ?? -1) || a.bal - b.bal : (a, b) => a.bal - b.bal);
+  const now = monthKey(), res = {};
+  let rest = lump || 0;
+  for (const d of prio) { if (rest <= 0) break; const p = Math.min(rest, d.bal); d.bal = r2(d.bal - p); rest = r2(rest - p); if (d.bal <= 0.005) res[d.id] = { ym: now, lump: true }; }
+  const minSum = ds.reduce((t, d) => t + (d.bal > 0.005 ? d.min : 0), 0);
+  if (ds.every((d) => d.bal <= 0.005)) return { res, end: now, prio, minSum, ok: true };
+  if (budget <= 0) return { res, end: null, prio, minSum, ok: false };
+  let ym = now;
+  for (let k = 0; k < 600; k++) {
+    ym = ymAdd(ym, 1);
+    let money = budget;
+    for (const d of ds) if (d.bal > 0.005) { const p = Math.min(d.min, d.bal, money); d.bal = r2(d.bal - p); money = r2(money - p); }
+    for (const d of prio) { if (money <= 0) break; if (d.bal > 0.005) { const p = Math.min(money, d.bal); d.bal = r2(d.bal - p); money = r2(money - p); } }
+    for (const d of ds) if (d.bal <= 0.005 && !res[d.id]) res[d.id] = { ym };
+    if (ds.every((d) => d.bal <= 0.005)) return { res, end: ym, prio, minSum, ok: true };
+  }
+  return { res, end: null, prio, minSum, ok: false };
+}
+function vCalc() {
+  const ds = calcDebts(), cur = ds.reduce((t, d) => t + d.min, 0);
+  if (!calcSt) calcSt = { mode: 'pay', monthly: fmtIn(cur || 0), lump: '', order: 'small', target: ymAdd(monthKey(), 12) };
+  const c = calcSt;
+  const seg = (k, v, t) => `<button class="${c[k] === v ? 'on' : ''}" data-a="calc-set" data-v="${k}:${v}">${t}</button>`;
+  const opt = (v, t, sub) => `<button data-a="calc-set" data-v="order:${v}" style="min-height:56px;border-radius:14px;padding:6px 12px;text-align:left;cursor:pointer;font-family:inherit;${c.order === v ? 'border:2px solid #C2410C;background:#FFF1E8' : 'border:1px solid #DADDD5;background:#fff'}"><b style="display:block;font-size:14px;color:${c.order === v ? '#9A3412' : '#15171A'}">${t}</b><span style="font-size:11px;color:${c.order === v ? '#9A3412' : '#5B6068'}">${sub}</span></button>`;
+  return `<div class="wrap">
+    <div class="top" style="flex-direction:column;align-items:flex-start;gap:2px"><h1>Калькулятор долгов</h1><span class="note" style="font-size:13px">Сколько вносить, чтобы закрыть быстрее</span></div>
+    ${ds.length ? `<div class="seg">${seg('mode', 'pay', 'Сколько вношу')}${seg('mode', 'date', 'К какой дате')}</div>
+    ${c.mode === 'pay' ? `<label class="f">В месяц на все долги, ₽<input id="calc-monthly" inputmode="decimal" value="${esc(c.monthly)}" autocomplete="off" style="font-size:20px;font-weight:700"><span style="font-size:12px">сейчас платежи ${rub(cur)} в месяц</span></label>`
+      : `<label class="f">Хочу закрыть всё к<input id="calc-target" type="month" value="${esc(c.target)}" min="${ymAdd(monthKey(), 1)}"></label>`}
+    <label class="f">Разово сейчас, ₽<input id="calc-lump" inputmode="decimal" value="${esc(c.lump)}" placeholder="необязательно" autocomplete="off" style="font-size:20px;font-weight:700"></label>
+    <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#5B6068"><span>Что гасить первым</span>
+      <div class="grid2">${opt('small', 'Маленькие', 'быстрее видно результат')}${opt('rate', 'С большой ставкой', 'меньше переплата')}</div></div>
+    <div id="calc-res">${calcResult()}</div>` : '<div class="empty">Открытых долгов нет 🎉</div>'}
+  </div>`;
+}
+function calcResult() {
+  const c = calcSt, ds = calcDebts(), cur = ds.reduce((t, d) => t + d.min, 0), lump = num(c.lump) || 0;
+  const total = ds.reduce((t, d) => t + d.bal, 0);
+  let budget = num(c.monthly) || 0, sim, head;
+  const base = simulate(cur, 0, c.order);
+  if (c.mode === 'date') {
+    const T = c.target || ymAdd(monthKey(), 12);
+    if (ymDiff(monthKey(), T) < 1) return '<div class="warn">Выбери месяц позже текущего</div>';
+    let lo = 0, hi = Math.ceil(total);
+    const okBy = (b) => { const s2 = simulate(b, lump, c.order); return s2.ok && s2.end <= T; };
+    if (!okBy(hi)) return '<div class="warn">Не получится</div>';
+    while (hi - lo > 100) { const mid = Math.floor((lo + hi) / 2); okBy(mid) ? (hi = mid) : (lo = mid); }
+    budget = Math.ceil(hi / 100) * 100;
+    sim = simulate(budget, lump, c.order);
+    head = `<span style="font-size:13px;color:#FED7AA">Чтобы закрыть всё к ${ymGen(T)}, вноси</span><span style="font-size:30px;font-weight:700">${rub(budget)} в месяц</span>
+      <span style="font-size:13px;color:#FFEDD5">${budget > cur ? 'на ' + rub(budget - cur) + ' больше, чем сейчас' : 'хватает текущих платежей'}</span>`;
+  } else {
+    sim = simulate(budget, lump, c.order);
+    if (!sim.ok) return `<div class="warn">${budget < sim.minSum ? 'Это меньше обязательных платежей: ' + rub(sim.minSum) + ' в месяц' : 'Впиши сумму в месяц'}</div>`;
+    const faster = base.ok ? ymDiff(sim.end, base.end) : 0;
+    head = `<span style="font-size:13px;color:#FED7AA">Все долги закроешь к</span><span style="font-size:30px;font-weight:700">${ymGen(sim.end)}</span>
+      <span style="font-size:13px;color:#FFEDD5">${base.ok ? (faster > 0 ? `на ${faster} ${plural(faster, 'месяц', 'месяца', 'месяцев')} раньше, чем сейчас (${ymShort(base.end)})` : faster < 0 ? `позже, чем при текущих платежах (${ymShort(base.end)})` : 'так же, как при текущих платежах') : ''}</span>`;
+    if (budget < sim.minSum) head += `<span style="font-size:12px;color:#FECACA">Меньше обязательных платежей (${rub(sim.minSum)})</span>`;
+  }
+  const order = ds.map((d) => ({ d, r: sim.res[d.id] })).sort((a, b) => (a.r ? a.r.ym : '9999').localeCompare(b.r ? b.r.ym : '9999') || a.d.bal - b.d.bal);
+  return `<div style="background:#7C2D12;color:#fff;border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:6px">${head}</div>
+    <h2 style="margin:16px 0 8px;font-size:15px">Порядок закрытия</h2>
+    <div class="list">${order.map(({ d, r }, i) => `<div class="li" style="cursor:default"><span style="width:26px;height:26px;border-radius:13px;background:#FFF1E8;color:#9A3412;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">${i + 1}</span>
+      <span class="grow"><b>${esc(d.name)}</b><span class="note">${rub(d.bal)}${r && r.lump ? ' · разовым платежом' : ''}${d.rate != null ? ' · ' + d.rate + '%' : ''}</span></span>
+      <b style="white-space:nowrap;color:${r && r.lump ? '#15803D' : '#15171A'}">${r ? ymShort(r.ym) : '—'}</b></div>`).join('')}</div>
+    <div class="note" style="font-size:11px;margin-top:8px">Без учёта процентов банка — ориентир. Когда один долг закрыт, его платёж переходит на следующий.${ds.some((d) => !d.min) ? ' У долгов без платежа в месяц (например, кредитки) платёж берётся только из свободного остатка.' : ''}</div>`;
+}
+document.addEventListener('input', (e) => {
+  if (!calcSt) return;
+  const m = /^calc-(monthly|lump|target)$/.exec(e.target.id); if (!m) return;
+  calcSt[m[1]] = e.target.value;
+  const box = document.getElementById('calc-res'); if (box) box.innerHTML = calcResult();
+});
+
 // ---------- порядок категорий ----------
 function vCatOrder() {
   const cats = D.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.name.localeCompare(b.name));
@@ -957,7 +1044,7 @@ function render() {
   const nav = document.getElementById('nav');
   if (!cfg) { nav.classList.add('hide'); $app.innerHTML = vSetup(); return; }
   nav.classList.remove('hide');
-  const views = { '': vHome, history: vHistory, add: vAdd, debts: vDebts, debt: vDebt, 'debt-edit': vDebtEdit, capital: vCapital, invest: vInvest, assets: vAssets, source: vSource, settings: vSettings, voice: vVoice, 'voice-check': vVoiceCheck, 'cat-order': vCatOrder, env: vEnv };
+  const views = { '': vHome, history: vHistory, add: vAdd, debts: vDebts, debt: vDebt, 'debt-edit': vDebtEdit, capital: vCapital, invest: vInvest, assets: vAssets, source: vSource, settings: vSettings, voice: vVoice, 'voice-check': vVoiceCheck, 'cat-order': vCatOrder, env: vEnv, calc: vCalc };
   const fn = views[r] || vHome;
   if (r !== 'add' && r !== 'cat-order') draft = null;
   if (r !== 'cat-order') catEdit = null;
@@ -966,7 +1053,7 @@ function render() {
   if (r !== 'history') histSel = null;
   if (r !== 'voice' && listening) stopRec();
   $app.innerHTML = fn(id);
-  const main = { '': 'home', history: 'history', debts: 'debts', debt: 'debts', 'debt-edit': 'debts', capital: 'capital', invest: 'capital' }[r] || '';
+  const main = { '': 'home', history: 'history', debts: 'debts', debt: 'debts', 'debt-edit': 'debts', capital: 'capital', invest: 'capital', calc: 'calc' }[r] || '';
   nav.querySelectorAll('a[data-r]').forEach((a) => a.classList.toggle('on', a.dataset.r === main));
 }
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
@@ -992,6 +1079,7 @@ document.addEventListener('click', async (ev) => {
   }
   if (a === 'logout') { if (confirm('Изменить подключение? Данные в базе останутся.')) { const old = cfg; cfg = null; $app.innerHTML = vSetup(); cfg = null; document.getElementById('cfg-url').value = old.url; document.getElementById('cfg-key').value = old.key; localStorage.removeItem(CFG_KEY); document.getElementById('nav').classList.add('hide'); } return; }
 
+  if (a === 'calc-set') { const [k, val2] = v.split(':'); calcSt[k] = val2; render(); return; }
   if (a === 'hs-on') { histSel = new Set(); render(); return; }
   if (a === 'hs-off') { histSel = null; render(); return; }
   if (a === 'hs-tog') { const id = +v; histSel.has(id) ? histSel.delete(id) : histSel.add(id); render(); return; }
