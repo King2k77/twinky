@@ -80,6 +80,8 @@ label.f textarea{height:80px;padding:12px 14px}
 .link{color:#2F5BD3;text-decoration:underline;font-size:13px}
 .empty{padding:20px;text-align:center;color:#5B6068;font-size:14px}
 .hide{display:none}
+.env-note{background:#FEF7E6;border:1px solid #F5DFA8;border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.note-line{font-size:12px;color:#92400E;background:#FEF7E6;border-radius:8px;padding:6px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .co-row{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 6px 0 16px;border-bottom:1px solid #ECEEE8;background:#fff;position:relative}
 .co-row:last-child{border-bottom:none}
 .co-row.dragging{z-index:3;border:2px solid #3B1A73;border-radius:14px;box-shadow:0 12px 28px rgba(21,23,26,.22)}
@@ -284,14 +286,14 @@ function vHome() {
 
     <h2 style="margin:12px 0 0">Конверты</h2>
     <a class="card" href="#/env/cap"><div class="row"><span class="t">Капитал · ${+s.pct_cap}%</span><span class="v">${rub(e.cap)}</span></div>
-      <span class="note">Не тратится · ${e.cap > 0 ? 'ждёт инвестирования' : 'всё вложено'}</span></a>
+      <span class="note">Не тратится · ${e.cap > 0 ? 'ждёт инвестирования' : 'всё вложено'}</span>${noteLine('cap')}</a>
     <a class="card" href="#/env/debt"><div class="row"><span class="t">Долги · ${+s.pct_debt}%</span><span class="v">${rub(e.debt)}</span></div>
       ${bar(e.monthlyPay ? Math.min(e.debtMonthIn / e.monthlyPay * 100, 100) : 0, '#C2410C', '#F7E6DA')}
       <span class="note">Платежи по долгам в месяц: ${rub(e.monthlyPay)}${e.debt > 0 ? ' · остаток в досрочное погашение' : ''}</span>
-      ${e.debtMonthIn > 0 && lack > 0 ? `<div class="warn">До платежей в этом месяце не хватает ${rub(lack)}. Подними процент «Долги» в настройках примерно до ${Math.ceil(e.monthlyPay / (e.debtMonthIn / (+s.pct_debt / 100)) * 100)}%.</div>` : ''}</a>
+      ${e.debtMonthIn > 0 && lack > 0 ? `<div class="warn">До платежей в этом месяце не хватает ${rub(lack)}. Подними процент «Долги» в настройках примерно до ${Math.ceil(e.monthlyPay / (e.debtMonthIn / (+s.pct_debt / 100)) * 100)}%.</div>` : ''}${noteLine('debt')}</a>
     <a class="card" href="#/env/byt"><div class="row"><span class="t">Быт · ${+s.pct_byt}%</span><span class="v">${rub(e.byt)}</span></div>
       ${bar(e.bytMonthIn ? e.bytMonthOut / e.bytMonthIn * 100 : 0, '#2F5BD3', '#E6EAF5')}
-      <span class="note">Потрачено ${rub(e.bytMonthOut)} из ${rub(e.bytMonthIn)}</span></a>
+      <span class="note">Потрачено ${rub(e.bytMonthOut)} из ${rub(e.bytMonthIn)}</span>${noteLine('byt')}</a>
 
     <a class="card" href="#/assets" style="flex-direction:row;align-items:center;gap:12px">
       <span style="width:40px;height:40px;border-radius:12px;background:#EDE7FA;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3B1A73" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M17 7.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 2.7 5 3.2 5 1.4 5 3.3-2.2 3-5 3-5-1.1-5-3"/></svg></span>
@@ -715,6 +717,30 @@ document.addEventListener('input', (ev) => {
   } else if (el && el.id === 'v-text') voice.text = el.value;
 });
 
+// ---------- заметки конвертов ----------
+let noteEdit = null; // {env, text}
+const envNote = (env) => { const n = (D.settings && D.settings.notes) || {}; return n[env] && n[env].text ? n[env] : null; };
+const noteLine = (env) => { const n = envNote(env); return n ? `<span class="note-line">📝 ${esc(n.text.split('\n')[0])}</span>` : ''; };
+function noteBlock(env) {
+  const n = envNote(env);
+  if (noteEdit && noteEdit.env === env) return `<div class="env-note"><label for="note-text" style="font-size:13px;font-weight:700;color:#92400E">Заметка</label>
+      <textarea id="note-text" rows="4" maxlength="1000" placeholder="Например: остаток — на досрочку Кашкая в феврале" style="border:1px solid #F5DFA8;border-radius:12px;padding:10px 12px;font-size:15px;font-family:inherit;line-height:1.4;resize:vertical;background:#fff;color:#15171A">${esc(noteEdit.text)}</textarea>
+      <div class="grid2"><button class="btn ghost" data-a="note-cancel">Отмена</button><button class="btn" data-a="note-save">Сохранить</button></div>
+      ${n ? '<button data-a="note-del" style="min-height:40px;border:none;background:none;font-size:14px;font-weight:600;color:#B42318;cursor:pointer">Удалить заметку</button>' : ''}</div>`;
+  if (!n) return `<button data-a="note-open" data-v="${env}" style="min-height:48px;border:1.5px dashed #D6C48F;border-radius:16px;background:transparent;font-size:14px;font-weight:600;color:#92400E;cursor:pointer;font-family:inherit">＋ Добавить заметку</button>`;
+  return `<div class="env-note"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:13px;font-weight:700;color:#92400E">Заметка</span>
+      <button data-a="note-open" data-v="${env}" aria-label="Изменить заметку" style="width:40px;height:40px;border:none;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#92400E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg></button></div>
+    <span style="font-size:15px;line-height:1.4;color:#3F2A06;white-space:pre-wrap">${esc(n.text)}</span>
+    ${n.at ? `<span style="font-size:11px;color:#A16207">изменено ${dateShort(n.at)}</span>` : ''}</div>`;
+}
+async function saveNote(env, text) {
+  const notes = Object.assign({}, (D.settings && D.settings.notes) || {});
+  if (text) notes[env] = { text, at: today() }; else delete notes[env];
+  try { await upd('tw_settings', 1, { notes }); }
+  catch (e) { if (/notes/.test(e.message)) throw new Error('сначала запусти обновление базы для заметок (SQL)'); throw e; }
+}
+document.addEventListener('input', (e) => { if (noteEdit && e.target.id === 'note-text') noteEdit.text = e.target.value; });
+
 // ---------- конверт и корректировка ----------
 let envAdj = null; // {env, real, note}
 function envOps(env) {
@@ -735,6 +761,7 @@ function vEnv(env) {
     ${back('#/', 'Конверт «' + ENV_NAME[env] + '»')}
     <div class="card" style="gap:8px"><span class="note" style="font-size:13px">Сейчас в конверте</span><b style="font-size:32px">${rub(cur)}</b>
       <button data-a="ea-open" data-v="${env}" style="align-self:flex-start;min-height:40px;border:none;background:none;padding:0;font-size:14px;font-weight:600;color:#2F5BD3;cursor:pointer">✎ Поправить сумму</button></div>
+    ${noteBlock(env)}
     ${env === 'cap' ? `<a class="li" href="#/capital" style="border-radius:16px"><span class="grow"><b>Вложения</b><span class="note">${rub(e.invested)} вложено</span></span><span class="note">›</span></a>` : ''}
     ${list.length ? `<div class="list">${list.map(({ o, v }) => `<button class="li" data-a="${opAction(o)}" data-v="${o.id}"><span class="grow"><b>${esc(o.category || (o.kind === 'invest' ? 'Вложение' : 'Без категории'))}</b><span class="note">${dateShort(o.op_date)} · ${sub(o, v)}${o.note && o.via !== 'siri' && o.via !== 'voice' ? ' · ' + esc(o.note) : ''}</span></span><span style="font-weight:700;white-space:nowrap;color:${v >= 0 ? '#15803D' : '#15171A'}">${v >= 0 ? '+' : '−'}${rub(Math.abs(v))}</span></button>`).join('')}</div><div class="note center">Нажми на операцию, чтобы изменить или удалить её</div>` : '<div class="empty">Операций по этому конверту пока нет</div>'}
   </div>${envAdjSheet()}${incSplitSheet()}${opEditSheet()}`;
@@ -1048,7 +1075,7 @@ function render() {
   const fn = views[r] || vHome;
   if (r !== 'add' && r !== 'cat-order') draft = null;
   if (r !== 'cat-order') catEdit = null;
-  if (r !== 'env') envAdj = null;
+  if (r !== 'env') { envAdj = null; noteEdit = null; }
   if (r !== 'env' && r !== 'history') { incSplit = null; opEdit = null; }
   if (r !== 'history') histSel = null;
   if (r !== 'voice' && listening) stopRec();
@@ -1079,6 +1106,10 @@ document.addEventListener('click', async (ev) => {
   }
   if (a === 'logout') { if (confirm('Изменить подключение? Данные в базе останутся.')) { const old = cfg; cfg = null; $app.innerHTML = vSetup(); cfg = null; document.getElementById('cfg-url').value = old.url; document.getElementById('cfg-key').value = old.key; localStorage.removeItem(CFG_KEY); document.getElementById('nav').classList.add('hide'); } return; }
 
+  if (a === 'note-open') { const n = envNote(v); noteEdit = { env: v, text: n ? n.text : '' }; render(); setTimeout(() => { const t = document.getElementById('note-text'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 50); return; }
+  if (a === 'note-cancel') { noteEdit = null; render(); return; }
+  if (a === 'note-save') { const env = noteEdit.env, text = noteEdit.text.trim(); return act(async () => { await saveNote(env, text); noteEdit = null; }, text ? 'Заметка сохранена' : 'Заметка удалена'); }
+  if (a === 'note-del') { if (!confirm('Удалить заметку?')) return; const env = noteEdit.env; return act(async () => { await saveNote(env, ''); noteEdit = null; }, 'Заметка удалена'); }
   if (a === 'calc-set') { const [k, val2] = v.split(':'); calcSt[k] = val2; render(); return; }
   if (a === 'hs-on') { histSel = new Set(); render(); return; }
   if (a === 'hs-off') { histSel = null; render(); return; }
