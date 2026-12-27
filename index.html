@@ -288,7 +288,7 @@ function vAdd() {
       <button class="chip src ${draft.source === 'debt' ? 'on' : ''}" data-a="src" data-v="debt">Долги · ${rub(e.debt)}</button>
       ${e.cards.map((c) => `<button class="chip src ${draft.source === 'card:' + c.id ? 'on' : ''}" data-a="src" data-v="card:${c.id}">${esc(c.name)}</button>`).join('')}
       <button class="chip" disabled>Капитал · не тратится</button></div></label>
-    ${draft.source === 'debt' || draft.source === 'byt' ? `<label class="f">Гасишь долг? (необязательно)<select id="f-debt"><option value="">— нет, обычный расход —</option>${D.debts.map((d) => `<option value="${d.id}" ${String(draft.debt_id) === String(d.id) ? 'selected' : ''}>${esc(d.name)} · ${rub(d.balance)}</option>`).join('')}</select></label>` : ''}` : `
+    ${isDebtCat(draft.category) && !String(draft.source).startsWith('card:') ? debtPicker() : ''}` : `
     <label class="f" style="flex-direction:row;align-items:center;gap:10px;color:#15171A;font-size:15px"><input type="checkbox" id="f-tocap" ${draft.to_capital ? 'checked' : ''} style="width:22px;height:22px">Целиком в Капитал (выплата по вложению)</label>`;
   return `<div class="wrap">
     ${back('#/', 'Новая операция')}
@@ -306,13 +306,33 @@ function vAdd() {
     <button class="btn" data-a="save-op" style="height:56px;margin-top:6px">Сохранить</button>
   </div>`;
 }
+const isDebtCat = (name) => { const c = D.categories.find((x) => x.name === name); return !!(c && c.envelope === 'debt'); };
+const nextDue = (d) => D.schedule.filter((x) => x.debt_id === d.id && !x.paid).sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
+const debtPayAmt = (d) => { const n = nextDue(d); return n ? +n.amount : (+d.monthly || 0); };
+const payableDebts = () => D.debts.filter((d) => +d.balance > 0).sort((a, b) => (a.kind === 'card') - (b.kind === 'card'));
+function debtPicker() {
+  const list = payableDebts();
+  if (!list.length) return '<div class="note">Открытых долгов нет</div>';
+  return `<div class="f" style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:#5B6068"><span>Какой долг гасишь</span>
+    <div style="display:flex;flex-direction:column;gap:6px">${list.map((d) => { const on = String(draft.debt_id) === String(d.id), n = nextDue(d), amt = debtPayAmt(d);
+      return `<button data-a="pick-debt" data-v="${d.id}" style="display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 14px;border-radius:14px;cursor:pointer;text-align:left;font-family:inherit;${on ? 'border:2px solid #C2410C;background:#FFF1E8' : 'border:1px solid #DADDD5;background:#fff'}">
+        ${on ? '<span style="width:22px;height:22px;border-radius:11px;background:#C2410C;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>' : '<span style="width:22px;height:22px;border-radius:11px;border:2px solid #C9CDC4;flex-shrink:0;box-sizing:border-box"></span>'}
+        <span style="flex:1;display:flex;flex-direction:column;gap:1px"><b style="font-size:14px;color:#15171A">${esc(d.name)}</b><span style="font-size:12px;color:#5B6068">${amt ? 'платёж ' + rub(amt) : 'остаток ' + rub(d.balance)}${n ? ' · ' + monthName(n.due_date.slice(0, 7)).toLowerCase() : ''}</span></span></button>`; }).join('')}</div>
+    ${draft.debt_id ? '<span style="font-size:12px;color:#5B6068">Остаток долга уменьшится, ближайший платёж в графике отметится оплаченным</span>' : ''}</div>`;
+}
+function autoPickDebt() {
+  const list = payableDebts(); if (!list.length) return;
+  const withDue = list.filter(nextDue).sort((a, b) => nextDue(a).due_date.localeCompare(nextDue(b).due_date));
+  const d = withDue[0] || list[0];
+  draft.debt_id = String(d.id);
+  if (!num(draft.amount) && debtPayAmt(d)) draft.amount = String(debtPayAmt(d));
+}
 function grabDraft() {
   if (!draft) return;
   const g = (id) => document.getElementById(id);
   if (g('f-amount')) draft.amount = g('f-amount').value;
   if (g('f-date')) draft.op_date = g('f-date').value || today();
   if (g('f-note')) draft.note = g('f-note').value;
-  if (g('f-debt')) draft.debt_id = g('f-debt').value;
   if (g('f-tocap')) draft.to_capital = g('f-tocap').checked;
 }
 
@@ -964,7 +984,13 @@ document.addEventListener('click', async (ev) => {
 
   // форма операции
   if (a === 'kind') { grabDraft(); draft.kind = v; draft.category = v === 'expense' ? ((D.categories[0] || {}).name || '') : ''; draft.income_source_id = ''; render(); return; }
-  if (a === 'cat') { grabDraft(); draft.category = v; const c = D.categories.find((x) => x.name === v); if (c && c.envelope === 'debt') draft.source = 'debt'; render(); return; }
+  if (a === 'cat') { grabDraft(); draft.category = v; const c = D.categories.find((x) => x.name === v);
+    if (c && c.envelope === 'debt') { if (!String(draft.source).startsWith('card:')) draft.source = 'debt'; if (!draft.debt_id) autoPickDebt(); }
+    else { draft.debt_id = ''; if (draft.source === 'debt') draft.source = 'byt'; }
+    render(); return; }
+  if (a === 'pick-debt') { grabDraft(); const d = D.debts.find((x) => String(x.id) === v); const prev = D.debts.find((x) => String(x.id) === String(draft.debt_id));
+    if (prev && num(draft.amount) === debtPayAmt(prev) || !num(draft.amount)) draft.amount = String(debtPayAmt(d) || draft.amount);
+    draft.debt_id = v; render(); return; }
   if (a === 'isrc') { grabDraft(); draft.income_source_id = v; draft.category = v ? (D.sources.find((s) => String(s.id) === v) || {}).name : 'Другое'; render(); return; }
   if (a === 'src') { grabDraft(); draft.source = v; if (v.startsWith('card:')) draft.debt_id = ''; render(); return; }
   if (a === 'save-op') {
@@ -974,7 +1000,10 @@ document.addEventListener('click', async (ev) => {
     const row = { kind: draft.kind, amount, op_date: draft.op_date || today(), note: draft.note || null };
     if (draft.kind === 'expense') {
       row.category = draft.category || 'Другое'; row.source = draft.source;
-      if (draft.debt_id && !draft.source.startsWith('card:')) row.debt_id = +draft.debt_id;
+      if (isDebtCat(row.category) && !draft.source.startsWith('card:')) {
+        if (!draft.debt_id && payableDebts().length) { toast('Выбери, какой долг гасишь'); return; }
+        if (draft.debt_id) row.debt_id = +draft.debt_id;
+      }
     } else {
       row.category = draft.category || 'Доход';
       if (draft.income_source_id) row.income_source_id = +draft.income_source_id;
