@@ -1,6 +1,6 @@
 {
-  "name": "Твинки",
-  "short_name": "Твинки",
+  "name": "Twinky",
+  "short_name": "Twinky",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

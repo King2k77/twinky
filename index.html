@@ -6,11 +6,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Твинки">
+<meta name="apple-mobile-web-app-title" content="Twinky">
 <meta name="theme-color" content="#F4F5F1">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
-<title>Твинки</title>
+<title>Twinky</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;background:#F4F5F1;color:#15171A;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;-webkit-text-size-adjust:100%}
@@ -229,7 +229,7 @@ function vHome() {
       <button class="btn white" data-a="setaside">Разложил по конвертам</button>` : ''}
     </div>`;
   return `<div class="wrap">
-    <div class="top"><div style="flex:1"><div class="sub">${monthName(monthKey())}</div><h1>Твинки</h1></div>
+    <div class="top"><div style="flex:1"><div class="sub">${monthName(monthKey())}</div><h1>Twinky</h1></div>
       <a class="round" href="#/settings" aria-label="Настройки"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#15171A" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></a></div>
     ${pend}
     <a class="card" href="#/history" style="flex-direction:row;align-items:center;gap:12px">
@@ -516,7 +516,7 @@ function vSettings() {
 function vSetup() {
   const c = cfg || {};
   return `<div class="wrap">
-    <div class="top"><h1>Твинки</h1></div>
+    <div class="top"><h1>Twinky</h1></div>
     <div class="sub">Введи свой пароль Твинки — тот, что вписал в базу.</div>
     <label class="f">Пароль Твинки<input id="cfg-secret" type="password" value="${esc(c.secret || '')}" autocapitalize="off" autocomplete="current-password"></label>
     <button class="btn" data-a="cfg-save" style="height:56px">Подключиться</button>
@@ -697,7 +697,7 @@ document.addEventListener('click', async (ev) => {
   if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
   if (!cfg) { render(); return; }
   try { await loadAll(); render(); }
-  catch (e) { $app.innerHTML = `<div class="wrap"><div class="top"><h1>Твинки</h1></div><div class="warn">Не удалось загрузить данные: ${esc(e.message)}</div><button class="btn" onclick="location.reload()">Попробовать снова</button><button class="btn ghost" onclick="localStorage.removeItem('${CFG_KEY}');location.reload()">Изменить подключение</button></div>`; }
+  catch (e) { $app.innerHTML = `<div class="wrap"><div class="top"><h1>Twinky</h1></div><div class="warn">Не удалось загрузить данные: ${esc(e.message)}</div><button class="btn" onclick="location.reload()">Попробовать снова</button><button class="btn ghost" onclick="localStorage.removeItem('${CFG_KEY}');location.reload()">Изменить подключение</button></div>`; }
 })();
 </script>
 </body>
