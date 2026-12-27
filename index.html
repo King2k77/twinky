@@ -343,15 +343,16 @@ function vHistory() {
   const groups = {};
   ops.forEach((o) => { (groups[o.op_date] = groups[o.op_date] || []).push(o); });
   const body = Object.keys(groups).sort().reverse().map((d) => `<div class="sub" style="margin-top:6px">${dateRu(d)}</div><div class="list">${groups[d].map((o) => `
-    <button class="li" data-a="op-del" data-v="${o.id}"><span class="grow"><b>${esc(o.category || (o.kind === 'invest' ? 'Вложение' : 'Без категории'))}</b><span class="note">${esc(srcLabel(o))}${o.note && o.via !== 'siri' ? ' · ' + esc(o.note) : ''}${o.via === 'siri' ? ' · Siri' : ''}</span></span>
+    <button class="li" data-a="${histSel ? 'hs-tog' : opAction(o)}" data-v="${o.id}" style="${histSel && histSel.has(o.id) ? 'background:#F4F0FC' : ''}">${histSel ? selBox(histSel.has(o.id)) : ''}<span class="grow"><b>${esc(o.category || (o.kind === 'invest' ? 'Вложение' : 'Без категории'))}</b><span class="note">${esc(srcLabel(o))}${o.note && o.via !== 'siri' ? ' · ' + esc(o.note) : ''}${o.via === 'siri' ? ' · Siri' : ''}</span></span>
     ${o.via === 'adjust' ? `<span style="font-weight:700;white-space:nowrap;color:${adjSum(o) >= 0 ? '#15803D' : '#B42318'}">${adjSum(o) >= 0 ? '+' : '−'}${rub(Math.abs(adjSum(o)))}</span>` : `<span style="font-weight:700;white-space:nowrap;color:${o.kind === 'income' ? '#15803D' : '#15171A'}">${o.kind === 'income' ? '+' : '−'}${rub(o.amount)}</span>`}</button>`).join('')}</div>`).join('');
   return `<div class="wrap">
-    <div class="top"><h1>История</h1></div>
+    <div class="top" style="justify-content:space-between">${histSel ? `<h1>Выбрано: ${histSel.size}</h1><button data-a="hs-off" style="min-height:44px;border:none;background:none;font-size:15px;font-weight:600;color:#3B1A73;cursor:pointer">Отмена</button>` : `<h1>История</h1>${ops.length ? '<button data-a="hs-on" style="min-height:44px;border:none;background:none;font-size:15px;font-weight:600;color:#3B1A73;cursor:pointer">Выбрать</button>' : ''}`}</div>
     <div class="row" style="align-items:center"><button class="round" data-a="hm" data-v="-1" aria-label="Предыдущий месяц">‹</button><b style="font-size:17px">${monthName(histMonth)}</b><button class="round" data-a="hm" data-v="1" aria-label="Следующий месяц">›</button></div>
     <div class="grid2"><div class="card"><span class="note">Доходы</span><b style="font-size:18px;color:#15803D">+${rub(inc)}</b></div><div class="card"><span class="note">Расходы</span><b style="font-size:18px">−${rub(exp)}</b></div></div>
     ${body || '<div class="empty">В этом месяце операций нет</div>'}
-    ${ops.length ? '<div class="note center">Нажми на операцию, чтобы удалить её</div>' : ''}
-  </div>`;
+    ${histSel ? `<div class="row note" style="align-items:center"><span>Нажимай на строки, чтобы отметить</span><button data-a="hs-all" style="min-height:40px;border:none;background:none;padding:0;font-size:14px;font-weight:600;color:#3B1A73;cursor:pointer">${ops.every((o) => histSel.has(o.id)) ? 'Снять все' : 'Все'}</button></div>` : (ops.length ? '<div class="note center">Нажми на операцию, чтобы изменить или удалить её</div>' : '')}
+    ${histSel ? '<div style="height:120px"></div>' : ''}
+  </div>${histSel ? selBar() : ''}${opEditSheet()}${incSplitSheet()}`;
 }
 
 function vDebts() {
@@ -707,8 +708,8 @@ function vEnv(env) {
     <div class="card" style="gap:8px"><span class="note" style="font-size:13px">Сейчас в конверте</span><b style="font-size:32px">${rub(cur)}</b>
       <button data-a="ea-open" data-v="${env}" style="align-self:flex-start;min-height:40px;border:none;background:none;padding:0;font-size:14px;font-weight:600;color:#2F5BD3;cursor:pointer">✎ Поправить сумму</button></div>
     ${env === 'cap' ? `<a class="li" href="#/capital" style="border-radius:16px"><span class="grow"><b>Вложения</b><span class="note">${rub(e.invested)} вложено</span></span><span class="note">›</span></a>` : ''}
-    ${list.length ? `<div class="list">${list.map(({ o, v }) => `<button class="li" data-a="${o.kind === 'income' && o.via !== 'adjust' && o.via !== 'start' ? 'is-open' : 'op-del'}" data-v="${o.id}"><span class="grow"><b>${esc(o.category || (o.kind === 'invest' ? 'Вложение' : 'Без категории'))}</b><span class="note">${dateShort(o.op_date)} · ${sub(o, v)}${o.note && o.via !== 'siri' && o.via !== 'voice' ? ' · ' + esc(o.note) : ''}</span></span><span style="font-weight:700;white-space:nowrap;color:${v >= 0 ? '#15803D' : '#15171A'}">${v >= 0 ? '+' : '−'}${rub(Math.abs(v))}</span></button>`).join('')}</div><div class="note center">Нажми на доход, чтобы поправить, как ты его разложил. На расход — чтобы удалить</div>` : '<div class="empty">Операций по этому конверту пока нет</div>'}
-  </div>${envAdjSheet()}${incSplitSheet()}`;
+    ${list.length ? `<div class="list">${list.map(({ o, v }) => `<button class="li" data-a="${opAction(o)}" data-v="${o.id}"><span class="grow"><b>${esc(o.category || (o.kind === 'invest' ? 'Вложение' : 'Без категории'))}</b><span class="note">${dateShort(o.op_date)} · ${sub(o, v)}${o.note && o.via !== 'siri' && o.via !== 'voice' ? ' · ' + esc(o.note) : ''}</span></span><span style="font-weight:700;white-space:nowrap;color:${v >= 0 ? '#15803D' : '#15171A'}">${v >= 0 ? '+' : '−'}${rub(Math.abs(v))}</span></button>`).join('')}</div><div class="note center">Нажми на операцию, чтобы изменить или удалить её</div>` : '<div class="empty">Операций по этому конверту пока нет</div>'}
+  </div>${envAdjSheet()}${incSplitSheet()}${opEditSheet()}`;
 }
 function envAdjSheet() {
   if (!envAdj) return '';
@@ -740,6 +741,59 @@ document.addEventListener('input', (e) => {
   if (e.target.id !== 'ea-real') return;
   envAdj.real = e.target.value;
   const box = document.getElementById('ea-diff'); if (box) box.innerHTML = envAdjDiff(calc()[envAdj.env], num(envAdj.real));
+});
+
+// ---------- изменить операцию / выбор в истории ----------
+let opEdit = null; // {id, amount, op_date, category, source, note}
+let histSel = null; // Set id
+const opAction = (o) => o.kind === 'expense' ? 'oe-open' : (o.kind === 'income' && o.via !== 'adjust' && o.via !== 'start' ? 'is-open' : 'op-del');
+const selBox = (on) => on ? '<span style="width:24px;height:24px;border-radius:7px;background:#3B1A73;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>' : '<span style="width:24px;height:24px;border-radius:7px;border:2px solid #C9CDC4;box-sizing:border-box;flex-shrink:0"></span>';
+function selBar() {
+  const sel = D.ops.filter((o) => histSel.has(o.id));
+  const exp = sel.filter((o) => o.kind === 'expense').reduce((t, o) => t + +o.amount, 0);
+  const inc = sel.filter((o) => o.kind !== 'expense').length;
+  const n = sel.length;
+  return `<div style="position:fixed;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom));z-index:6;padding:0 18px"><div style="max-width:484px;margin:0 auto;background:#fff;border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:8px;box-shadow:0 -4px 24px rgba(21,23,26,.14)">
+    <span class="note center" style="font-size:13px">${n ? `${n} ${plural(n, 'операция', 'операции', 'операций')}${exp ? ' · ' + rub(exp) + ' вернутся в конверты' : ''}${inc ? ' · доходы уйдут из конвертов' : ''}` : 'Ничего не выбрано'}</span>
+    <button data-a="hs-del" ${n ? '' : 'disabled'} style="height:52px;border-radius:14px;border:none;background:${n ? '#B42318' : '#E6E8E2'};color:${n ? '#fff' : '#6B7078'};font-size:16px;font-weight:600;cursor:pointer;font-family:inherit">Удалить ${n ? n + ' ' + plural(n, 'операцию', 'операции', 'операций') : ''}</button></div></div>`;
+}
+function opEditSheet() {
+  if (!opEdit) return '';
+  const o = D.ops.find((x) => x.id === opEdit.id); if (!o) return '';
+  const debt = o.debt_id ? D.debts.find((d) => d.id === o.debt_id) : null;
+  const srcName = (sv) => sv === 'byt' ? 'Быт' : sv === 'debt' ? 'Долги' : ((D.debts.find((d) => 'card:' + d.id === sv) || {}).name || 'Кредитка');
+  const amt = num(opEdit.amount) || 0;
+  let hint = '';
+  if (!o.debt_id && (opEdit.source !== o.source || Math.abs(amt - +o.amount) > 0.005)) {
+    const parts = [];
+    const back = (sv, a) => sv.startsWith('card:') ? `долг по «${srcName(sv)}» уменьшится на ${rub(a)}` : `${rub(a)} вернутся в «${srcName(sv)}»`;
+    const take = (sv, a) => sv.startsWith('card:') ? `долг по «${srcName(sv)}» станет больше на ${rub(a)}` : `из «${srcName(sv)}» уйдёт ${rub(a)}`;
+    if (opEdit.source !== o.source) { parts.push(back(o.source, +o.amount)); if (amt) parts.push(take(opEdit.source, amt)); }
+    else { const d = r2(amt - +o.amount); parts.push(d > 0 ? take(o.source, d) : back(o.source, -d)); }
+    hint = parts.join(', ');
+  }
+  const cats = D.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0)).filter((c) => !o.debt_id || c.envelope === 'debt');
+  if (opEdit.category && !cats.some((c) => c.name === opEdit.category)) cats.unshift({ name: opEdit.category });
+  const srcs = ['byt', 'debt', ...D.debts.filter((d) => d.kind === 'card').map((d) => 'card:' + d.id)];
+  return `<div class="sheet-bg" data-a="oe-close"></div>
+  <div class="sheet" role="dialog" aria-label="Изменить расход" style="gap:14px;max-height:92vh;overflow-y:auto">
+    <span style="align-self:center;width:40px;height:5px;border-radius:3px;background:#DADDD5;flex-shrink:0"></span>
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:20px">Изменить расход</h2>
+      <button data-a="oe-close" aria-label="Закрыть" style="width:36px;height:36px;border-radius:18px;border:none;background:#F1F2EE;font-size:16px;cursor:pointer">✕</button></div>
+    <div class="grid2"><label class="f">Сумма, ₽<input id="oe-amount" inputmode="decimal" value="${esc(opEdit.amount)}" autocomplete="off" style="font-weight:700;font-size:17px"></label><label class="f">Дата<input id="oe-date" type="date" value="${esc(opEdit.op_date)}"></label></div>
+    <div class="f" style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:#5B6068"><span>Категория</span><div class="chips">${cats.map((c) => `<button class="chip ${opEdit.category === c.name ? 'on' : ''}" data-a="oe-cat" data-v="${esc(c.name)}">${esc(c.name)}</button>`).join('')}</div></div>
+    ${debt ? `<div class="note" style="font-size:13px">Платёж по долгу «${esc(debt.name)}». Если поменяешь сумму, остаток долга пересчитается.</div>` : `<div class="f" style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:#5B6068"><span>Откуда платил</span><div class="chips">${srcs.map((sv) => `<button class="chip src ${opEdit.source === sv ? 'on' : ''}" data-a="oe-src" data-v="${sv}">${esc(srcName(sv))}</button>`).join('')}</div>
+      <span id="oe-hint" style="font-size:12px">${hint}</span></div>`}
+    <label class="f">Комментарий<input id="oe-note" value="${esc(opEdit.note)}" placeholder="Необязательно"></label>
+    <button class="btn" data-a="oe-save" style="height:54px;font-size:16px;flex-shrink:0">Сохранить</button>
+    <button data-a="oe-del" style="min-height:40px;border:none;background:none;font-size:15px;font-weight:600;color:#B42318;cursor:pointer;flex-shrink:0">Удалить расход</button>
+  </div>`;
+}
+document.addEventListener('input', (e) => {
+  if (!opEdit) return;
+  const m = /^oe-(amount|date|note)$/.exec(e.target.id); if (!m) return;
+  opEdit[m[1] === 'date' ? 'op_date' : m[1]] = e.target.value;
+  if (m[1] === 'amount') { const h = document.getElementById('oe-hint'); if (h) { const tmp = document.createElement('div'); tmp.innerHTML = opEditSheet(); const nh = tmp.querySelector('#oe-hint'); if (nh) h.innerHTML = nh.innerHTML; } }
 });
 
 // ---------- разбивка дохода ----------
@@ -880,7 +934,9 @@ function render() {
   const fn = views[r] || vHome;
   if (r !== 'add' && r !== 'cat-order') draft = null;
   if (r !== 'cat-order') catEdit = null;
-  if (r !== 'env') { envAdj = null; incSplit = null; }
+  if (r !== 'env') envAdj = null;
+  if (r !== 'env' && r !== 'history') { incSplit = null; opEdit = null; }
+  if (r !== 'history') histSel = null;
   if (r !== 'voice' && listening) stopRec();
   $app.innerHTML = fn(id);
   const main = { '': 'home', history: 'history', debts: 'debts', debt: 'debts', 'debt-edit': 'debts', capital: 'capital', invest: 'capital' }[r] || '';
@@ -909,6 +965,40 @@ document.addEventListener('click', async (ev) => {
   }
   if (a === 'logout') { if (confirm('Изменить подключение? Данные в базе останутся.')) { const old = cfg; cfg = null; $app.innerHTML = vSetup(); cfg = null; document.getElementById('cfg-url').value = old.url; document.getElementById('cfg-key').value = old.key; localStorage.removeItem(CFG_KEY); document.getElementById('nav').classList.add('hide'); } return; }
 
+  if (a === 'hs-on') { histSel = new Set(); render(); return; }
+  if (a === 'hs-off') { histSel = null; render(); return; }
+  if (a === 'hs-tog') { const id = +v; histSel.has(id) ? histSel.delete(id) : histSel.add(id); render(); return; }
+  if (a === 'hs-all') { const ops = D.ops.filter((o) => monthKey(o.op_date) === histMonth); const all = ops.every((o) => histSel.has(o.id)); ops.forEach((o) => (all ? histSel.delete(o.id) : histSel.add(o.id))); render(); return; }
+  if (a === 'hs-del') {
+    const ids = [...histSel]; if (!ids.length) return;
+    if (!confirm(`Удалить ${ids.length} ${plural(ids.length, 'операцию', 'операции', 'операций')}? Это нельзя отменить.`)) return;
+    return act(async () => { for (const id of ids) await del('tw_operations', id); histSel = null; }, 'Удалено: ' + ids.length);
+  }
+  if (a === 'oe-open') { const o = D.ops.find((x) => String(x.id) === v); if (!o) return; opEdit = { id: o.id, amount: fmtIn(+o.amount), op_date: o.op_date, category: o.category || '', source: o.source || 'byt', note: o.note || '' }; render(); return; }
+  if (a === 'oe-close') { opEdit = null; render(); return; }
+  if (a === 'oe-cat') { opEdit.category = v; render(); return; }
+  if (a === 'oe-src') { opEdit.source = v; render(); return; }
+  if (a === 'oe-del') {
+    const o = D.ops.find((x) => x.id === opEdit.id);
+    if (!confirm(`Удалить расход «${o.category || ''}» на ${rub(o.amount)}?`)) return;
+    return act(async () => { await del('tw_operations', o.id); opEdit = null; }, 'Удалено');
+  }
+  if (a === 'oe-save') {
+    const o = D.ops.find((x) => x.id === opEdit.id), amount = num(opEdit.amount);
+    if (!amount || amount <= 0) { toast('Введи сумму'); return; }
+    const amtChanged = Math.abs(amount - +o.amount) > 0.005, srcChanged = opEdit.source !== o.source;
+    const base = { op_date: opEdit.op_date || o.op_date, category: opEdit.category || o.category, note: opEdit.note.trim() || null };
+    return act(async () => {
+      if (o.debt_id) {
+        await upd('tw_operations', o.id, Object.assign({ amount }, base));
+        if (amtChanged) { const d = D.debts.find((x) => x.id === o.debt_id); if (d) await upd('tw_debts', d.id, { balance: Math.max(r2(+d.balance - (amount - +o.amount)), 0) }); }
+      } else if (amtChanged || srcChanged) {
+        await ins('tw_operations', Object.assign({ kind: 'expense', amount, source: opEdit.source, via: o.via || 'app' }, base));
+        await del('tw_operations', o.id);
+      } else await upd('tw_operations', o.id, base);
+      opEdit = null;
+    }, 'Сохранено');
+  }
   if (a === 'is-open') { const o = D.ops.find((x) => String(x.id) === v); if (!o) return; incSplit = { id: o.id, cap: fmtIn(+o.alloc_cap || 0), debt: fmtIn(+o.alloc_debt || 0), byt: fmtIn(+o.alloc_byt || 0) }; render(); return; }
   if (a === 'is-close') { incSplit = null; render(); return; }
   if (a === 'is-reset') {
