@@ -286,8 +286,7 @@ function vAdd() {
   const srcs = k === 'expense' ? `<label class="f" style="gap:8px">Откуда платишь<div class="chips">
       <button class="chip src ${draft.source === 'byt' ? 'on' : ''}" data-a="src" data-v="byt">Быт · ${rub(e.byt)}</button>
       <button class="chip src ${draft.source === 'debt' ? 'on' : ''}" data-a="src" data-v="debt">Долги · ${rub(e.debt)}</button>
-      ${e.cards.map((c) => `<button class="chip src ${draft.source === 'card:' + c.id ? 'on' : ''}" data-a="src" data-v="card:${c.id}">${esc(c.name)}</button>`).join('')}
-      <button class="chip" disabled>Капитал · не тратится</button></div></label>
+      ${e.cards.map((c) => `<button class="chip src ${draft.source === 'card:' + c.id ? 'on' : ''}" data-a="src" data-v="card:${c.id}">${esc(c.name)}</button>`).join('')}</div></label>
     ${isDebtCat(draft.category) && !String(draft.source).startsWith('card:') ? debtPicker() : ''}` : `
     <label class="f" style="flex-direction:row;align-items:center;gap:10px;color:#15171A;font-size:15px"><input type="checkbox" id="f-tocap" ${draft.to_capital ? 'checked' : ''} style="width:22px;height:22px">Целиком в Капитал (выплата по вложению)</label>`;
   return `<div class="wrap">
