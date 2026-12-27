@@ -213,6 +213,19 @@ const ENV_NAME = { byt: 'Быт', debt: 'Долги', cap: 'Капитал' };
 const envOf = (o) => (+o.alloc_cap ? 'cap' : +o.alloc_debt ? 'debt' : 'byt');
 const adjSum = (o) => (+o.alloc_byt || 0) + (+o.alloc_debt || 0) + (+o.alloc_cap || 0);
 const debtProgress = (d) => { const paid = D.ops.filter((o) => o.kind === 'expense' && o.debt_id === d.id).reduce((t, o) => t + +o.amount, 0); const total = Math.max(+d.balance, 0) + paid; return { paid, total, pct: total > 0 ? paid / total * 100 : 0 }; };
+// новая строка графика: если платёж за этот месяц уже внесён — сразу отметить оплаченной
+async function linkPaid(debtId, rows) {
+  if (!Array.isArray(rows)) return;
+  const used = new Set(D.ops.map((o) => o.schedule_id).filter(Boolean));
+  for (const row of rows) {
+    if (row.paid) continue;
+    const op = D.ops.find((o) => o.kind === 'expense' && o.debt_id === debtId && !o.schedule_id && !used.has(o.id) && monthKey(o.op_date) === monthKey(row.due_date));
+    if (!op) continue;
+    used.add(op.id); op.schedule_id = row.id;
+    await upd('tw_debt_schedule', row.id, { paid: true });
+    try { await upd('tw_operations', op.id, { schedule_id: row.id }); } catch (e) { /* колонки ещё нет — галочка всё равно стоит */ }
+  }
+}
 function payStatus(d) {
   const sch = D.schedule.filter((x) => x.debt_id === d.id).sort((p, q) => p.due_date.localeCompare(q.due_date));
   const t = today(), mk = monthKey();
@@ -1143,7 +1156,7 @@ document.addEventListener('click', async (ev) => {
   if (a === 'sch-add') {
     const amount = num(val('s-amount')), due = val('s-date');
     if (!amount || !due) { toast('Укажи дату и сумму'); return; }
-    return act(() => ins('tw_debt_schedule', { debt_id: +v, due_date: due, amount, remaining: num(val('s-rem')) }), 'Добавлено');
+    return act(async () => { const r = await ins('tw_debt_schedule', { debt_id: +v, due_date: due, amount, remaining: num(val('s-rem')) }); await linkPaid(+v, r); }, 'Добавлено');
   }
   if (a === 'sch-auto') {
     const d = D.debts.find((x) => String(x.id) === v);
@@ -1167,7 +1180,7 @@ document.addEventListener('click', async (ev) => {
       for (let i = 0; left > 0.005 && rows.length < 360; i++) { const pay = Math.min(mon, left); left = Math.round((left - pay) * 100) / 100; rows.push({ debt_id: +v, due_date: onDay(addMonths(start.slice(0, 8) + '01', i).slice(0, 7)), amount: pay, remaining: left }); }
     }
     if (!confirm(`Добавить ${rows.length} ${plural(rows.length, 'платёж', 'платежа', 'платежей')} по ${rub(mon)} до ${dateRu(rows[rows.length - 1].due_date)}?`)) return;
-    return act(() => ins('tw_debt_schedule', rows), 'График заполнен');
+    return act(async () => { const r = await ins('tw_debt_schedule', rows); await linkPaid(+v, r); }, 'График заполнен');
   }
   if (a === 'sch-clear') { if (!confirm('Удалить весь график этого долга?')) return; return act(() => api('tw_debt_schedule?debt_id=eq.' + v, { method: 'DELETE' }), 'График очищен'); }
 
