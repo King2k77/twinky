@@ -74,7 +74,7 @@ label.f textarea{height:80px;padding:12px 14px}
 .nav a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:#5B6068;min-width:56px}
 .nav a.on{color:#15171A;font-weight:600}
 .nav a.plus{width:56px;height:56px;border-radius:28px;background:#15171A;margin-top:-26px;justify-content:center;box-shadow:0 6px 16px rgba(21,23,26,.25)}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(100px + env(safe-area-inset-bottom));background:#15171A;color:#fff;padding:12px 18px;border-radius:14px;font-size:14px;z-index:20;max-width:90%;text-align:center}
+.toast{z-index:40!important;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(100px + env(safe-area-inset-bottom));background:#15171A;color:#fff;padding:12px 18px;border-radius:14px;font-size:14px;z-index:20;max-width:90%;text-align:center}
 .center{text-align:center}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#15803D}
 .link{color:#2F5BD3;text-decoration:underline;font-size:13px}
@@ -85,6 +85,12 @@ label.f textarea{height:80px;padding:12px 14px}
 .co-row.dragging{z-index:3;border:2px solid #3B1A73;border-radius:14px;box-shadow:0 12px 28px rgba(21,23,26,.22)}
 .co-handle{width:44px;height:44px;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab;color:#9AA0A6;border:none;background:none;font-size:18px;letter-spacing:-2px}
 .co-row.dragging .co-handle{color:#3B1A73;cursor:grabbing}
+.co-name{flex:1;text-align:left;border:none;background:none;padding:10px 0;font-size:15px;font-weight:700;color:#15171A;cursor:pointer;font-family:inherit}
+.sheet-bg{position:fixed;inset:0;background:rgba(21,23,26,.42);z-index:30}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;background:#fff;border-radius:28px 28px 0 0;padding:12px 20px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px;z-index:31;box-sizing:border-box}
+.sheet input.big-in{height:52px;border-radius:14px;border:2px solid #3B1A73;padding:0 14px;font-size:17px;font-weight:600;color:#15171A;font-family:inherit;width:100%;box-sizing:border-box}
+.ce-check{display:flex;align-items:center;gap:12px;background:#F4F5F1;border-radius:14px;padding:12px 14px;cursor:pointer}
+.ce-check input{width:22px;height:22px;accent-color:#3B1A73;flex-shrink:0;margin:0}
 details.env>summary{list-style:none;cursor:pointer}
 details.env>summary::-webkit-details-marker{display:none}
 details.env .chev{transition:transform .2s}
@@ -662,13 +668,44 @@ function vCatOrder() {
   const cats = D.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.name.localeCompare(b.name));
   return `<div class="wrap">
     ${back('#/add', 'Порядок категорий')}
-    <span class="note" style="font-size:13px">Зажми ⋮⋮ справа и перетащи категорию выше или ниже. В таком порядке они будут стоять в «Новой операции». Сохраняется сразу.</span>
+    <span class="note" style="font-size:13px">Зажми ⋮⋮ справа и перетащи категорию выше или ниже. Нажми на название, чтобы переименовать. Сохраняется сразу.</span>
     <div class="list" id="co-list" style="padding:4px 0">${cats.map((c, i) => `
-      <div class="co-row" data-id="${c.id}"><span class="co-num note" style="width:22px">${i + 1}</span><b style="flex:1;font-size:15px">${esc(c.name)}</b><span class="note" style="${c.envelope === 'debt' ? 'color:#C2410C;font-weight:600' : ''}">${c.envelope === 'debt' ? 'Долги' : 'Быт'}</span>
+      <div class="co-row" data-id="${c.id}"><span class="co-num note" style="width:22px">${i + 1}</span><button class="co-name" data-a="ce-open" data-v="${c.id}">${esc(c.name)}</button><span class="note" style="${c.envelope === 'debt' ? 'color:#C2410C;font-weight:600' : ''}">${c.envelope === 'debt' ? 'Долги' : 'Быт'}</span>
         <button class="co-handle" data-drag aria-label="Перетащить ${esc(c.name)}">⋮⋮</button></div>`).join('')}</div>
     <a class="btn" href="#/add" style="display:flex;align-items:center;justify-content:center;height:56px;margin-top:8px">Готово</a>
+  </div>${catEditSheet()}`;
+}
+let catEdit = null; // {id, name, envelope, rename}
+function catOpsCount(name) { return D.ops.filter((o) => o.kind === 'expense' && o.category === name).length; }
+function catEditSheet() {
+  if (!catEdit) return '';
+  const c = D.categories.find((x) => x.id === catEdit.id); if (!c) return '';
+  const changed = catEdit.name.trim() && catEdit.name.trim() !== c.name;
+  const n = catOpsCount(c.name);
+  return `<div class="sheet-bg" data-a="ce-close"></div>
+  <div class="sheet" role="dialog" aria-label="Изменить категорию">
+    <span style="align-self:center;width:40px;height:5px;border-radius:3px;background:#DADDD5"></span>
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:20px">Изменить категорию</h2>
+      <button data-a="ce-close" aria-label="Закрыть" style="width:36px;height:36px;border-radius:18px;border:none;background:#F1F2EE;font-size:16px;cursor:pointer">✕</button></div>
+    <div style="display:flex;flex-direction:column;gap:6px"><label for="ce-name" class="note" style="font-size:13px">Название</label>
+      <input id="ce-name" class="big-in" value="${esc(catEdit.name)}" autocomplete="off" maxlength="40">
+      <span class="note" id="ce-was" style="font-size:12px">${changed ? 'Было: ' + esc(c.name) : '&nbsp;'}</span></div>
+    <div style="display:flex;flex-direction:column;gap:6px"><span class="note" style="font-size:13px">Конверт</span>
+      <div class="seg"><button class="${catEdit.envelope !== 'debt' ? 'on' : ''}" data-a="ce-env" data-v="byt">Быт</button><button class="${catEdit.envelope === 'debt' ? 'on' : ''}" data-a="ce-env" data-v="debt">Долги</button></div></div>
+    ${n ? `<label class="ce-check"><input type="checkbox" id="ce-rename" ${catEdit.rename ? 'checked' : ''}><span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:14px">Переименовать и в старых записях</b><span class="note" id="ce-cnt" style="font-size:12px">${n} ${plural(n, 'операция', 'операции', 'операций')} «${esc(c.name)}»${changed ? ' ' + plural(n, 'станет', 'станут', 'станут') + ' «' + esc(catEdit.name.trim()) + '»' : ''}</span></span></label>` : ''}
+    <button class="btn" data-a="ce-save" style="height:56px;font-size:16px">Сохранить</button>
+    <button data-a="ce-del" style="height:44px;border:none;background:none;font-size:15px;font-weight:600;color:#B42318;cursor:pointer">Удалить категорию</button>
   </div>`;
 }
+document.addEventListener('input', (e) => {
+  if (!catEdit || e.target.id !== 'ce-name') return;
+  catEdit.name = e.target.value;
+  const c = D.categories.find((x) => x.id === catEdit.id); if (!c) return;
+  const nm = catEdit.name.trim(), changed = nm && nm !== c.name;
+  const was = document.getElementById('ce-was'); if (was) was.innerHTML = changed ? 'Было: ' + esc(c.name) : '&nbsp;';
+  const cnt = document.getElementById('ce-cnt'); if (cnt) { const n = catOpsCount(c.name); cnt.textContent = `${n} ${plural(n, 'операция', 'операции', 'операций')} «${c.name}»${changed ? ' ' + plural(n, 'станет', 'станут', 'станут') + ' «' + nm + '»' : ''}`; }
+});
+document.addEventListener('change', (e) => { if (catEdit && e.target.id === 'ce-rename') catEdit.rename = e.target.checked; });
 let drag = null;
 document.addEventListener('pointerdown', (e) => {
   const h = e.target.closest && e.target.closest('[data-drag]'); if (!h) return;
@@ -714,6 +751,7 @@ function render() {
   const views = { '': vHome, history: vHistory, add: vAdd, debts: vDebts, debt: vDebt, 'debt-edit': vDebtEdit, capital: vCapital, invest: vInvest, assets: vAssets, source: vSource, settings: vSettings, voice: vVoice, 'voice-check': vVoiceCheck, 'cat-order': vCatOrder };
   const fn = views[r] || vHome;
   if (r !== 'add' && r !== 'cat-order') draft = null;
+  if (r !== 'cat-order') catEdit = null;
   if (r !== 'voice' && listening) stopRec();
   $app.innerHTML = fn(id);
   const main = { '': 'home', history: 'history', debts: 'debts', debt: 'debts', 'debt-edit': 'debts', capital: 'capital', invest: 'capital' }[r] || '';
@@ -742,6 +780,27 @@ document.addEventListener('click', async (ev) => {
   }
   if (a === 'logout') { if (confirm('Изменить подключение? Данные в базе останутся.')) { const old = cfg; cfg = null; $app.innerHTML = vSetup(); cfg = null; document.getElementById('cfg-url').value = old.url; document.getElementById('cfg-key').value = old.key; localStorage.removeItem(CFG_KEY); document.getElementById('nav').classList.add('hide'); } return; }
 
+  if (a === 'ce-open') { const c = D.categories.find((x) => String(x.id) === v); if (!c) return; catEdit = { id: c.id, name: c.name, envelope: c.envelope, rename: true }; render(); setTimeout(() => { const i = document.getElementById('ce-name'); if (i) i.focus(); }, 50); return; }
+  if (a === 'ce-close') { catEdit = null; render(); return; }
+  if (a === 'ce-env') { catEdit.envelope = v; render(); return; }
+  if (a === 'ce-save') {
+    const c = D.categories.find((x) => x.id === catEdit.id); const name = catEdit.name.trim();
+    if (!name) { toast('Введи название'); return; }
+    if (D.categories.some((x) => x.id !== c.id && x.name.toLowerCase() === name.toLowerCase())) { toast('Такая категория уже есть'); return; }
+    const old = c.name, renamed = name !== old, doOps = renamed && catEdit.rename && catOpsCount(old) > 0;
+    if (!renamed && catEdit.envelope === c.envelope) { catEdit = null; render(); return; }
+    return act(async () => {
+      await upd('tw_categories', c.id, { name, envelope: catEdit.envelope });
+      if (doOps) await api('tw_operations?kind=eq.expense&category=eq.' + encodeURIComponent(old), { method: 'PATCH', body: { category: name } });
+      if (draft && draft.category === old) draft.category = name;
+      catEdit = null;
+    }, renamed ? `Теперь «${name}»` : 'Сохранено');
+  }
+  if (a === 'ce-del') {
+    const c = D.categories.find((x) => x.id === catEdit.id);
+    if (!confirm(`Удалить категорию «${c.name}»? Старые операции останутся в истории.`)) return;
+    return act(async () => { await del('tw_categories', c.id); if (draft && draft.category === c.name) draft.category = ''; catEdit = null; }, 'Удалено');
+  }
   if (a === 'cat-order-open') { grabDraft(); go('#/cat-order'); return; }
   if (a === 'v-mic') { if (listening) stopRec(); else startRec(); return; }
   if (a === 'v-clear') { stopRec(); voice = { text: '', items: [], editIdx: -1 }; render(); return; }
