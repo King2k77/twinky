@@ -80,6 +80,11 @@ label.f textarea{height:80px;padding:12px 14px}
 .link{color:#2F5BD3;text-decoration:underline;font-size:13px}
 .empty{padding:20px;text-align:center;color:#5B6068;font-size:14px}
 .hide{display:none}
+.co-row{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 6px 0 16px;border-bottom:1px solid #ECEEE8;background:#fff;position:relative}
+.co-row:last-child{border-bottom:none}
+.co-row.dragging{z-index:3;border:2px solid #3B1A73;border-radius:14px;box-shadow:0 12px 28px rgba(21,23,26,.22)}
+.co-handle{width:44px;height:44px;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab;color:#9AA0A6;border:none;background:none;font-size:18px;letter-spacing:-2px}
+.co-row.dragging .co-handle{color:#3B1A73;cursor:grabbing}
 details.env>summary{list-style:none;cursor:pointer}
 details.env>summary::-webkit-details-marker{display:none}
 details.env .chev{transition:transform .2s}
@@ -264,7 +269,7 @@ function vAdd() {
   const k = draft.kind, e = calc();
   let cats = '';
   if (k === 'expense') {
-    cats = D.categories.map((c) => `<button class="chip ${draft.category === c.name ? 'on' : ''}" data-a="cat" data-v="${esc(c.name)}">${esc(c.name)}</button>`).join('') + `<a class="chip" href="#/settings" style="display:inline-flex;align-items:center;border-style:dashed">+ Своя</a>`;
+    cats = D.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0)).map((c) => `<button class="chip ${draft.category === c.name ? 'on' : ''}" data-a="cat" data-v="${esc(c.name)}">${esc(c.name)}</button>`).join('') + `<a class="chip" href="#/settings" style="display:inline-flex;align-items:center;border-style:dashed">+ Своя</a>`;
   } else {
     cats = D.sources.map((s) => `<button class="chip ${String(draft.income_source_id) === String(s.id) ? 'on' : ''}" data-a="isrc" data-v="${s.id}">${esc(s.name)}</button>`).join('') + `<button class="chip ${!draft.income_source_id && draft.category === 'Другое' ? 'on' : ''}" data-a="isrc" data-v="">Другое</button>`;
   }
@@ -280,7 +285,10 @@ function vAdd() {
     <div class="seg"><button class="${k === 'expense' ? 'on' : ''}" data-a="kind" data-v="expense">Расход</button><button class="${k === 'income' ? 'on' : ''}" data-a="kind" data-v="income">Доход</button></div>
     <label class="center sub" for="f-amount" style="margin-top:6px">Сумма, ₽</label>
     <input id="f-amount" class="amount" inputmode="decimal" placeholder="0" value="${esc(draft.amount)}" autocomplete="off">
-    <label class="f" style="gap:8px">${k === 'expense' ? 'Категория' : 'Источник'}<div class="chips">${cats}</div></label>
+    <div class="f" style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:#5B6068">
+      <div style="display:flex;justify-content:space-between;align-items:center"><span>${k === 'expense' ? 'Категория' : 'Источник'}</span>
+        ${k === 'expense' ? `<button data-a="cat-order-open" style="display:flex;align-items:center;gap:4px;min-height:36px;border:none;background:none;font-size:13px;font-weight:600;color:#3B1A73;cursor:pointer;padding:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3B1A73" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg>Порядок</button>` : `<a href="#/assets" style="font-size:12px;color:#5B6068">из «Активов» ›</a>`}</div>
+      <div class="chips">${cats}</div></div>
     ${srcs}
     <div class="grid2"><label class="f">Дата<input type="date" id="f-date" value="${esc(draft.op_date)}"></label>
     <label class="f">Комментарий<input id="f-note" value="${esc(draft.note)}" placeholder="Необязательно"></label></div>
@@ -649,6 +657,53 @@ document.addEventListener('input', (ev) => {
   } else if (el && el.id === 'v-text') voice.text = el.value;
 });
 
+// ---------- порядок категорий ----------
+function vCatOrder() {
+  const cats = D.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.name.localeCompare(b.name));
+  return `<div class="wrap">
+    ${back('#/add', 'Порядок категорий')}
+    <span class="note" style="font-size:13px">Зажми ⋮⋮ справа и перетащи категорию выше или ниже. В таком порядке они будут стоять в «Новой операции». Сохраняется сразу.</span>
+    <div class="list" id="co-list" style="padding:4px 0">${cats.map((c, i) => `
+      <div class="co-row" data-id="${c.id}"><span class="co-num note" style="width:22px">${i + 1}</span><b style="flex:1;font-size:15px">${esc(c.name)}</b><span class="note" style="${c.envelope === 'debt' ? 'color:#C2410C;font-weight:600' : ''}">${c.envelope === 'debt' ? 'Долги' : 'Быт'}</span>
+        <button class="co-handle" data-drag aria-label="Перетащить ${esc(c.name)}">⋮⋮</button></div>`).join('')}</div>
+    <a class="btn" href="#/add" style="display:flex;align-items:center;justify-content:center;height:56px;margin-top:8px">Готово</a>
+  </div>`;
+}
+let drag = null;
+document.addEventListener('pointerdown', (e) => {
+  const h = e.target.closest && e.target.closest('[data-drag]'); if (!h) return;
+  const row = h.closest('.co-row'); if (!row) return;
+  e.preventDefault();
+  try { h.setPointerCapture(e.pointerId); } catch (err) {}
+  drag = { row, list: row.parentNode, startY: e.clientY, moved: false };
+  row.classList.add('dragging');
+});
+document.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  e.preventDefault();
+  const { row, list } = drag;
+  let dy = e.clientY - drag.startY;
+  const next = row.nextElementSibling, prev = row.previousElementSibling;
+  if (next && dy > next.offsetHeight / 2) { list.insertBefore(next, row); drag.startY += next.offsetHeight; drag.moved = true; }
+  else if (prev && dy < -prev.offsetHeight / 2) { list.insertBefore(row, prev); drag.startY -= prev.offsetHeight; drag.moved = true; }
+  dy = e.clientY - drag.startY;
+  row.style.transform = `translateY(${dy}px)`;
+}, { passive: false });
+async function endDrag() {
+  if (!drag) return;
+  const { row, list, moved } = drag; drag = null;
+  row.style.transform = ''; row.classList.remove('dragging');
+  list.querySelectorAll('.co-num').forEach((n, i) => { n.textContent = i + 1; });
+  if (!moved) return;
+  const ids = [...list.querySelectorAll('.co-row')].map((r) => +r.dataset.id);
+  const changes = [];
+  ids.forEach((id, i) => { const c = D.categories.find((x) => x.id === id); if (c && c.sort !== i + 1) { c.sort = i + 1; changes.push([id, i + 1]); } });
+  try { for (const [id, sort] of changes) await upd('tw_categories', id, { sort }); }
+  catch (err) { toast('Не сохранилось: ' + err.message); }
+}
+document.addEventListener('pointerup', endDrag);
+document.addEventListener('pointercancel', endDrag);
+
 // ---------- роутер ----------
 function route() { return (location.hash.replace(/^#\/?/, '') || '').split('/'); }
 function render() {
@@ -656,9 +711,9 @@ function render() {
   const nav = document.getElementById('nav');
   if (!cfg) { nav.classList.add('hide'); $app.innerHTML = vSetup(); return; }
   nav.classList.remove('hide');
-  const views = { '': vHome, history: vHistory, add: vAdd, debts: vDebts, debt: vDebt, 'debt-edit': vDebtEdit, capital: vCapital, invest: vInvest, assets: vAssets, source: vSource, settings: vSettings, voice: vVoice, 'voice-check': vVoiceCheck };
+  const views = { '': vHome, history: vHistory, add: vAdd, debts: vDebts, debt: vDebt, 'debt-edit': vDebtEdit, capital: vCapital, invest: vInvest, assets: vAssets, source: vSource, settings: vSettings, voice: vVoice, 'voice-check': vVoiceCheck, 'cat-order': vCatOrder };
   const fn = views[r] || vHome;
-  if (r !== 'add') draft = null;
+  if (r !== 'add' && r !== 'cat-order') draft = null;
   if (r !== 'voice' && listening) stopRec();
   $app.innerHTML = fn(id);
   const main = { '': 'home', history: 'history', debts: 'debts', debt: 'debts', 'debt-edit': 'debts', capital: 'capital', invest: 'capital' }[r] || '';
@@ -687,6 +742,7 @@ document.addEventListener('click', async (ev) => {
   }
   if (a === 'logout') { if (confirm('Изменить подключение? Данные в базе останутся.')) { const old = cfg; cfg = null; $app.innerHTML = vSetup(); cfg = null; document.getElementById('cfg-url').value = old.url; document.getElementById('cfg-key').value = old.key; localStorage.removeItem(CFG_KEY); document.getElementById('nav').classList.add('hide'); } return; }
 
+  if (a === 'cat-order-open') { grabDraft(); go('#/cat-order'); return; }
   if (a === 'v-mic') { if (listening) stopRec(); else startRec(); return; }
   if (a === 'v-clear') { stopRec(); voice = { text: '', items: [], editIdx: -1 }; render(); return; }
   if (a === 'v-parse') { stopRec(); const el = document.getElementById('v-text'); if (el) voice.text = el.value.trim(); if (!voice.text) { toast('Сначала скажи или напиши, что записать'); return; } voice.items = parseVoice(voice.text); voice.editIdx = -1; if (!voice.items.length) { toast('Не нашёл сумму. Скажи, например: «расход столовая 500»'); return; } go('#/voice-check'); return; }
