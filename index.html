@@ -186,12 +186,12 @@ function calc() {
   for (const o of D.ops) {
     const a = +o.amount;
     if (monthKey(o.op_date) === m) {
-      if (o.kind === 'income' && !o.to_capital && o.via !== 'start') e.monIn += a;
+      if (o.kind === 'income' && !o.to_capital && o.via !== 'start' && o.via !== 'adjust') e.monIn += a;
       if (o.kind === 'expense') { e.monOut += a; if (isFood(o)) e.monFood += a; }
     }
     if (o.kind === 'income') {
       e.byt += +o.alloc_byt || 0; e.debt += +o.alloc_debt || 0; e.cap += +o.alloc_cap || 0;
-      if (monthKey(o.op_date) === m) { e.bytMonthIn += +o.alloc_byt || 0; e.debtMonthIn += +o.alloc_debt || 0; }
+      if (monthKey(o.op_date) === m && o.via !== 'adjust') { e.bytMonthIn += +o.alloc_byt || 0; e.debtMonthIn += +o.alloc_debt || 0; }
       if (!o.set_aside) { e.pending += a; e.pendDebt += +o.alloc_debt || 0; e.pendCap += +o.alloc_cap || 0; }
     } else if (o.kind === 'expense') {
       if (o.source === 'byt') { e.byt -= a; if (monthKey(o.op_date) === m) e.bytMonthOut += a; }
@@ -209,9 +209,13 @@ function calc() {
   e.income = D.sources.reduce((s, x) => s + (+x.amount || 0), 0);
   return e;
 }
+const ENV_NAME = { byt: 'Быт', debt: 'Долги', cap: 'Капитал' };
+const envOf = (o) => (+o.alloc_cap ? 'cap' : +o.alloc_debt ? 'debt' : 'byt');
+const adjSum = (o) => (+o.alloc_byt || 0) + (+o.alloc_debt || 0) + (+o.alloc_cap || 0);
 const invMonthly = (i) => i.monthly_rate != null && i.monthly_rate !== '' ? +i.amount * +i.monthly_rate / 100 : (i.annual_rate ? +i.amount * +i.annual_rate / 1200 : 0);
 const invReceived = (i) => D.ops.filter((o) => o.investment_id === i.id && o.kind === 'income').reduce((s, o) => s + +o.amount, 0);
 const srcLabel = (o) => {
+  if (o.via === 'adjust') return ENV_NAME[envOf(o)] || '';
   if (o.kind === 'income') return o.to_capital ? 'в Капитал' : 'по конвертам';
   if (o.kind === 'invest') return 'из Капитала';
   if (o.source === 'byt') return 'Быт';
@@ -251,15 +255,15 @@ function vHome() {
       <span style="font-weight:700;font-size:16px;white-space:nowrap">${rub(e.monFood)}</span></a>
 
     <h2 style="margin:12px 0 0">Конверты</h2>
-    <a class="card" href="#/capital"><div class="row"><span class="t">Капитал · ${+s.pct_cap}%</span><span class="v">${rub(e.cap)}</span></div>
+    <a class="card" href="#/env/cap"><div class="row"><span class="t">Капитал · ${+s.pct_cap}%</span><span class="v">${rub(e.cap)}</span></div>
       <span class="note">Не тратится · ${e.cap > 0 ? 'ждёт инвестирования' : 'всё вложено'}</span></a>
-    <div class="card"><div class="row"><span class="t">Долги · ${+s.pct_debt}%</span><span class="v">${rub(e.debt)}</span></div>
+    <a class="card" href="#/env/debt"><div class="row"><span class="t">Долги · ${+s.pct_debt}%</span><span class="v">${rub(e.debt)}</span></div>
       ${bar(e.monthlyPay ? Math.min(e.debtMonthIn / e.monthlyPay * 100, 100) : 0, '#C2410C', '#F7E6DA')}
       <span class="note">Платежи по долгам в месяц: ${rub(e.monthlyPay)}${e.debt > 0 ? ' · остаток в досрочное погашение' : ''}</span>
-      ${e.debtMonthIn > 0 && lack > 0 ? `<div class="warn">До платежей в этом месяце не хватает ${rub(lack)}. Подними процент «Долги» в настройках примерно до ${Math.ceil(e.monthlyPay / (e.debtMonthIn / (+s.pct_debt / 100)) * 100)}%.</div>` : ''}</div>
-    <div class="card"><div class="row"><span class="t">Быт · ${+s.pct_byt}%</span><span class="v">${rub(e.byt)}</span></div>
+      ${e.debtMonthIn > 0 && lack > 0 ? `<div class="warn">До платежей в этом месяце не хватает ${rub(lack)}. Подними процент «Долги» в настройках примерно до ${Math.ceil(e.monthlyPay / (e.debtMonthIn / (+s.pct_debt / 100)) * 100)}%.</div>` : ''}</a>
+    <a class="card" href="#/env/byt"><div class="row"><span class="t">Быт · ${+s.pct_byt}%</span><span class="v">${rub(e.byt)}</span></div>
       ${bar(e.bytMonthIn ? e.bytMonthOut / e.bytMonthIn * 100 : 0, '#2F5BD3', '#E6EAF5')}
-      <span class="note">Потрачено ${rub(e.bytMonthOut)} из ${rub(e.bytMonthIn)}</span></div>
+      <span class="note">Потрачено ${rub(e.bytMonthOut)} из ${rub(e.bytMonthIn)}</span></a>
 
     <a class="card" href="#/assets" style="flex-direction:row;align-items:center;gap:12px">
       <span style="width:40px;height:40px;border-radius:12px;background:#EDE7FA;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3B1A73" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M17 7.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 2.7 5 3.2 5 1.4 5 3.3-2.2 3-5 3-5-1.1-5-3"/></svg></span>
@@ -315,13 +319,13 @@ function grabDraft() {
 function vHistory() {
   if (!histMonth) histMonth = monthKey();
   const ops = D.ops.filter((o) => monthKey(o.op_date) === histMonth);
-  const inc = ops.filter((o) => o.kind === 'income').reduce((s, o) => s + +o.amount, 0);
+  const inc = ops.filter((o) => o.kind === 'income' && o.via !== 'adjust').reduce((s, o) => s + +o.amount, 0);
   const exp = ops.filter((o) => o.kind === 'expense').reduce((s, o) => s + +o.amount, 0);
   const groups = {};
   ops.forEach((o) => { (groups[o.op_date] = groups[o.op_date] || []).push(o); });
   const body = Object.keys(groups).sort().reverse().map((d) => `<div class="sub" style="margin-top:6px">${dateRu(d)}</div><div class="list">${groups[d].map((o) => `
     <button class="li" data-a="op-del" data-v="${o.id}"><span class="grow"><b>${esc(o.category || (o.kind === 'invest' ? 'Вложение' : 'Без категории'))}</b><span class="note">${esc(srcLabel(o))}${o.note && o.via !== 'siri' ? ' · ' + esc(o.note) : ''}${o.via === 'siri' ? ' · Siri' : ''}</span></span>
-    <span style="font-weight:700;white-space:nowrap;color:${o.kind === 'income' ? '#15803D' : '#15171A'}">${o.kind === 'income' ? '+' : '−'}${rub(o.amount)}</span></button>`).join('')}</div>`).join('');
+    ${o.via === 'adjust' ? `<span style="font-weight:700;white-space:nowrap;color:${adjSum(o) >= 0 ? '#15803D' : '#B42318'}">${adjSum(o) >= 0 ? '+' : '−'}${rub(Math.abs(adjSum(o)))}</span>` : `<span style="font-weight:700;white-space:nowrap;color:${o.kind === 'income' ? '#15803D' : '#15171A'}">${o.kind === 'income' ? '+' : '−'}${rub(o.amount)}</span>`}</button>`).join('')}</div>`).join('');
   return `<div class="wrap">
     <div class="top"><h1>История</h1></div>
     <div class="row" style="align-items:center"><button class="round" data-a="hm" data-v="-1" aria-label="Предыдущий месяц">‹</button><b style="font-size:17px">${monthName(histMonth)}</b><button class="round" data-a="hm" data-v="1" aria-label="Следующий месяц">›</button></div>
@@ -663,6 +667,62 @@ document.addEventListener('input', (ev) => {
   } else if (el && el.id === 'v-text') voice.text = el.value;
 });
 
+// ---------- конверт и корректировка ----------
+let envAdj = null; // {env, real, note}
+function envOps(env) {
+  return D.ops.map((o) => {
+    let v = 0;
+    if (o.kind === 'income') v = +(env === 'byt' ? o.alloc_byt : env === 'debt' ? o.alloc_debt : o.alloc_cap) || 0;
+    else if (o.kind === 'expense' && o.source === env) v = -o.amount;
+    else if (o.kind === 'invest' && env === 'cap') v = -o.amount;
+    return { o, v };
+  }).filter((x) => Math.abs(x.v) >= 0.005);
+}
+function vEnv(env) {
+  if (!ENV_NAME[env]) env = 'byt';
+  const e = calc(), cur = e[env];
+  const list = envOps(env).slice(0, 30);
+  const sub = (o) => o.via === 'adjust' ? 'корректировка' : o.kind === 'income' ? (o.via === 'start' ? 'стартовый остаток' : (o.to_capital ? 'целиком в Капитал' : 'часть дохода')) : o.kind === 'invest' ? 'вложение' : 'расход';
+  return `<div class="wrap">
+    ${back('#/', 'Конверт «' + ENV_NAME[env] + '»')}
+    <div class="card" style="gap:8px"><span class="note" style="font-size:13px">Сейчас в конверте</span><b style="font-size:32px">${rub(cur)}</b>
+      <button data-a="ea-open" data-v="${env}" style="align-self:flex-start;min-height:40px;border:none;background:none;padding:0;font-size:14px;font-weight:600;color:#2F5BD3;cursor:pointer">✎ Поправить сумму</button></div>
+    ${env === 'cap' ? `<a class="li" href="#/capital" style="border-radius:16px"><span class="grow"><b>Вложения</b><span class="note">${rub(e.invested)} вложено</span></span><span class="note">›</span></a>` : ''}
+    ${list.length ? `<div class="list">${list.map(({ o, v }) => `<button class="li" data-a="op-del" data-v="${o.id}"><span class="grow"><b>${esc(o.category || (o.kind === 'invest' ? 'Вложение' : 'Без категории'))}</b><span class="note">${dateShort(o.op_date)} · ${sub(o)}${o.note && o.via !== 'siri' && o.via !== 'voice' ? ' · ' + esc(o.note) : ''}</span></span><span style="font-weight:700;white-space:nowrap;color:${v >= 0 ? '#15803D' : '#15171A'}">${v >= 0 ? '+' : '−'}${rub(Math.abs(v))}</span></button>`).join('')}</div><div class="note center">Нажми на операцию, чтобы удалить её</div>` : '<div class="empty">Операций по этому конверту пока нет</div>'}
+  </div>${envAdjSheet()}`;
+}
+function envAdjSheet() {
+  if (!envAdj) return '';
+  const cur = calc()[envAdj.env], real = num(envAdj.real);
+  return `<div class="sheet-bg" data-a="ea-close"></div>
+  <div class="sheet" role="dialog" aria-label="Поправить сумму">
+    <span style="align-self:center;width:40px;height:5px;border-radius:3px;background:#DADDD5"></span>
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:20px">Поправить «${ENV_NAME[envAdj.env]}»</h2>
+      <button data-a="ea-close" aria-label="Закрыть" style="width:36px;height:36px;border-radius:18px;border:none;background:#F1F2EE;font-size:16px;cursor:pointer">✕</button></div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;background:#F4F5F1;border-radius:14px;padding:12px 14px"><span class="note" style="font-size:14px">По приложению</span><b style="font-size:17px">${rub(cur)}</b></div>
+    <div style="display:flex;flex-direction:column;gap:6px"><label for="ea-real" class="note" style="font-size:13px">Сколько на самом деле, ₽</label>
+      <input id="ea-real" class="big-in" style="height:56px;font-size:24px;font-weight:700" inputmode="decimal" value="${esc(envAdj.real)}" placeholder="0" autocomplete="off"></div>
+    <div id="ea-diff">${envAdjDiff(cur, real)}</div>
+    <div style="display:flex;flex-direction:column;gap:6px"><label for="ea-note" class="note" style="font-size:13px">Комментарий</label>
+      <input id="ea-note" value="${esc(envAdj.note)}" placeholder="Например, расходы до начала учёта" style="height:48px;border-radius:14px;border:1px solid #DADDD5;padding:0 14px;font-size:16px;font-family:inherit;color:#15171A"></div>
+    <button class="btn" data-a="ea-save" style="height:56px;font-size:16px">Сохранить</button>
+  </div>`;
+}
+function envAdjDiff(cur, real) {
+  if (real == null) return '<div class="note" style="font-size:12px;padding:0 2px">Впиши реальную сумму, приложение само посчитает разницу.</div>';
+  const d = Math.round((real - cur) * 100) / 100;
+  if (Math.abs(d) < 0.005) return '<div class="note" style="font-size:12px;padding:0 2px">Совпадает, поправлять нечего.</div>';
+  const plus = d > 0;
+  return `<div style="display:flex;align-items:center;gap:12px;background:${plus ? '#ECFDF3' : '#FEF3F2'};border-radius:14px;padding:12px 14px"><b style="font-size:20px;color:${plus ? '#15803D' : '#B42318'};white-space:nowrap">${plus ? '+' : '−'}${rub(Math.abs(d))}</b><span style="font-size:12px;color:${plus ? '#14532D' : '#7A2E1F'}">запишется как «Корректировка». В доходы и расходы месяца не попадёт</span></div>`;
+}
+document.addEventListener('input', (e) => {
+  if (!envAdj) return;
+  if (e.target.id === 'ea-note') { envAdj.note = e.target.value; return; }
+  if (e.target.id !== 'ea-real') return;
+  envAdj.real = e.target.value;
+  const box = document.getElementById('ea-diff'); if (box) box.innerHTML = envAdjDiff(calc()[envAdj.env], num(envAdj.real));
+});
+
 // ---------- порядок категорий ----------
 function vCatOrder() {
   const cats = D.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.name.localeCompare(b.name));
@@ -748,10 +808,11 @@ function render() {
   const nav = document.getElementById('nav');
   if (!cfg) { nav.classList.add('hide'); $app.innerHTML = vSetup(); return; }
   nav.classList.remove('hide');
-  const views = { '': vHome, history: vHistory, add: vAdd, debts: vDebts, debt: vDebt, 'debt-edit': vDebtEdit, capital: vCapital, invest: vInvest, assets: vAssets, source: vSource, settings: vSettings, voice: vVoice, 'voice-check': vVoiceCheck, 'cat-order': vCatOrder };
+  const views = { '': vHome, history: vHistory, add: vAdd, debts: vDebts, debt: vDebt, 'debt-edit': vDebtEdit, capital: vCapital, invest: vInvest, assets: vAssets, source: vSource, settings: vSettings, voice: vVoice, 'voice-check': vVoiceCheck, 'cat-order': vCatOrder, env: vEnv };
   const fn = views[r] || vHome;
   if (r !== 'add' && r !== 'cat-order') draft = null;
   if (r !== 'cat-order') catEdit = null;
+  if (r !== 'env') envAdj = null;
   if (r !== 'voice' && listening) stopRec();
   $app.innerHTML = fn(id);
   const main = { '': 'home', history: 'history', debts: 'debts', debt: 'debts', 'debt-edit': 'debts', capital: 'capital', invest: 'capital' }[r] || '';
@@ -780,6 +841,16 @@ document.addEventListener('click', async (ev) => {
   }
   if (a === 'logout') { if (confirm('Изменить подключение? Данные в базе останутся.')) { const old = cfg; cfg = null; $app.innerHTML = vSetup(); cfg = null; document.getElementById('cfg-url').value = old.url; document.getElementById('cfg-key').value = old.key; localStorage.removeItem(CFG_KEY); document.getElementById('nav').classList.add('hide'); } return; }
 
+  if (a === 'ea-open') { envAdj = { env: v, real: '', note: '' }; render(); setTimeout(() => { const i = document.getElementById('ea-real'); if (i) i.focus(); }, 50); return; }
+  if (a === 'ea-close') { envAdj = null; render(); return; }
+  if (a === 'ea-save') {
+    const env = envAdj.env, real = num(envAdj.real);
+    if (real == null) { toast('Впиши сумму'); return; }
+    const d = Math.round((real - calc()[env]) * 100) / 100;
+    if (Math.abs(d) < 0.005) { envAdj = null; render(); return; }
+    const row = { kind: 'income', amount: Math.abs(d), category: 'Корректировка', alloc_byt: env === 'byt' ? d : 0, alloc_debt: env === 'debt' ? d : 0, alloc_cap: env === 'cap' ? d : 0, set_aside: true, via: 'adjust', note: envAdj.note.trim() || null, op_date: today() };
+    return act(async () => { await ins('tw_operations', row); envAdj = null; }, `В «${ENV_NAME[env]}» теперь ${rub(real)}`);
+  }
   if (a === 'ce-open') { const c = D.categories.find((x) => String(x.id) === v); if (!c) return; catEdit = { id: c.id, name: c.name, envelope: c.envelope, rename: true }; render(); setTimeout(() => { const i = document.getElementById('ce-name'); if (i) i.focus(); }, 50); return; }
   if (a === 'ce-close') { catEdit = null; render(); return; }
   if (a === 'ce-env') { catEdit.envelope = v; render(); return; }
