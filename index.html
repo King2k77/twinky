@@ -682,14 +682,14 @@ function vEnv(env) {
   if (!ENV_NAME[env]) env = 'byt';
   const e = calc(), cur = e[env];
   const list = envOps(env).slice(0, 30);
-  const sub = (o) => o.via === 'adjust' ? 'корректировка' : o.kind === 'income' ? (o.via === 'start' ? 'стартовый остаток' : (o.to_capital ? 'целиком в Капитал' : 'часть дохода')) : o.kind === 'invest' ? 'вложение' : 'расход';
+  const sub = (o, v) => o.via === 'adjust' ? 'корректировка' : o.kind === 'income' ? (o.via === 'start' ? 'стартовый остаток' : `${Math.round(v / o.amount * 100)}% от ${rub(o.amount)}`) : o.kind === 'invest' ? 'вложение' : 'расход';
   return `<div class="wrap">
     ${back('#/', 'Конверт «' + ENV_NAME[env] + '»')}
     <div class="card" style="gap:8px"><span class="note" style="font-size:13px">Сейчас в конверте</span><b style="font-size:32px">${rub(cur)}</b>
       <button data-a="ea-open" data-v="${env}" style="align-self:flex-start;min-height:40px;border:none;background:none;padding:0;font-size:14px;font-weight:600;color:#2F5BD3;cursor:pointer">✎ Поправить сумму</button></div>
     ${env === 'cap' ? `<a class="li" href="#/capital" style="border-radius:16px"><span class="grow"><b>Вложения</b><span class="note">${rub(e.invested)} вложено</span></span><span class="note">›</span></a>` : ''}
-    ${list.length ? `<div class="list">${list.map(({ o, v }) => `<button class="li" data-a="op-del" data-v="${o.id}"><span class="grow"><b>${esc(o.category || (o.kind === 'invest' ? 'Вложение' : 'Без категории'))}</b><span class="note">${dateShort(o.op_date)} · ${sub(o)}${o.note && o.via !== 'siri' && o.via !== 'voice' ? ' · ' + esc(o.note) : ''}</span></span><span style="font-weight:700;white-space:nowrap;color:${v >= 0 ? '#15803D' : '#15171A'}">${v >= 0 ? '+' : '−'}${rub(Math.abs(v))}</span></button>`).join('')}</div><div class="note center">Нажми на операцию, чтобы удалить её</div>` : '<div class="empty">Операций по этому конверту пока нет</div>'}
-  </div>${envAdjSheet()}`;
+    ${list.length ? `<div class="list">${list.map(({ o, v }) => `<button class="li" data-a="${o.kind === 'income' && o.via !== 'adjust' && o.via !== 'start' ? 'is-open' : 'op-del'}" data-v="${o.id}"><span class="grow"><b>${esc(o.category || (o.kind === 'invest' ? 'Вложение' : 'Без категории'))}</b><span class="note">${dateShort(o.op_date)} · ${sub(o, v)}${o.note && o.via !== 'siri' && o.via !== 'voice' ? ' · ' + esc(o.note) : ''}</span></span><span style="font-weight:700;white-space:nowrap;color:${v >= 0 ? '#15803D' : '#15171A'}">${v >= 0 ? '+' : '−'}${rub(Math.abs(v))}</span></button>`).join('')}</div><div class="note center">Нажми на доход, чтобы поправить, как ты его разложил. На расход — чтобы удалить</div>` : '<div class="empty">Операций по этому конверту пока нет</div>'}
+  </div>${envAdjSheet()}${incSplitSheet()}`;
 }
 function envAdjSheet() {
   if (!envAdj) return '';
@@ -721,6 +721,55 @@ document.addEventListener('input', (e) => {
   if (e.target.id !== 'ea-real') return;
   envAdj.real = e.target.value;
   const box = document.getElementById('ea-diff'); if (box) box.innerHTML = envAdjDiff(calc()[envAdj.env], num(envAdj.real));
+});
+
+// ---------- разбивка дохода ----------
+let incSplit = null; // {id, cap, debt, byt}
+const r2 = (x) => Math.round(x * 100) / 100;
+const fmtIn = (x) => String(r2(x)).replace('.', ',');
+function incSplitSheet() {
+  if (!incSplit) return '';
+  const o = D.ops.find((x) => x.id === incSplit.id); if (!o) return '';
+  const field = (k, name, was) => `<div style="display:flex;align-items:center;gap:12px">
+      <span style="width:74px;display:flex;flex-direction:column;gap:1px"><label for="is-${k}" style="font-size:15px;font-weight:600">${name}</label><span class="note" id="is-w-${k}" data-was="${was}" style="font-size:11px">${Math.abs((num(incSplit[k]) || 0) - was) > 0.005 ? 'было ' + rub(was) : '&nbsp;'}</span></span>
+      <input id="is-${k}" inputmode="decimal" value="${esc(incSplit[k])}" autocomplete="off" style="flex:1;min-width:0;height:48px;border-radius:14px;border:1px solid #DADDD5;padding:0 14px;font-size:17px;font-weight:700;font-family:inherit;color:#15171A">
+      <span class="note" id="is-p-${k}" style="width:40px;text-align:right;font-size:14px">${pctOf(num(incSplit[k]), +o.amount)}</span></div>`;
+  return `<div class="sheet-bg" data-a="is-close"></div>
+  <div class="sheet" role="dialog" aria-label="Как разложил доход" style="gap:14px">
+    <span style="align-self:center;width:40px;height:5px;border-radius:3px;background:#DADDD5"></span>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start"><span style="display:flex;flex-direction:column;gap:2px"><h2 style="margin:0;font-size:20px">Как разложил доход</h2><span class="note" style="font-size:13px">${esc(o.category || 'Доход')} · ${dateRu(o.op_date)} · ${rub(o.amount)}</span></span>
+      <button data-a="is-close" aria-label="Закрыть" style="width:36px;height:36px;border-radius:18px;border:none;background:#F1F2EE;font-size:16px;cursor:pointer;flex-shrink:0">✕</button></div>
+    <span class="note" style="font-size:13px">Впиши, сколько на самом деле отложил в каждый конверт в тот день.</span>
+    <div style="display:flex;flex-direction:column;gap:10px">${field('cap', 'Капитал', +o.alloc_cap || 0)}${field('debt', 'Долги', +o.alloc_debt || 0)}${field('byt', 'Быт', +o.alloc_byt || 0)}</div>
+    <div id="is-check">${incSplitCheck(o)}</div>
+    <span class="note" style="font-size:12px">Быт пересчитывается сам как остаток, когда меняешь Капитал или Долги.</span>
+    <button class="btn" data-a="is-save" style="height:56px;font-size:16px">Сохранить</button>
+    <div style="display:flex;justify-content:space-between"><button data-a="is-reset" style="min-height:40px;border:none;background:none;padding:0;font-size:14px;font-weight:600;color:#3B1A73;cursor:pointer">↺ Вернуть по процентам</button>
+      <button data-a="is-del" style="min-height:40px;border:none;background:none;padding:0;font-size:14px;font-weight:600;color:#B42318;cursor:pointer">Удалить доход</button></div>
+  </div>`;
+}
+const pctOf = (v, total) => (v == null || !total ? '' : Math.round(v / total * 100) + '%');
+function incSplitCheck(o) {
+  const v = ['cap', 'debt', 'byt'].map((k) => num(incSplit[k]));
+  if (v.some((x) => x == null)) return '<div class="warn">Заполни все три поля, можно 0</div>';
+  if (v.some((x) => x < 0)) return '<div class="warn">Сумма не может быть меньше нуля</div>';
+  const sum = r2(v[0] + v[1] + v[2]), d = r2(+o.amount - sum);
+  if (Math.abs(d) < 0.005) return `<div style="display:flex;justify-content:space-between;align-items:center;background:#ECFDF3;border-radius:14px;padding:12px 14px"><span style="font-size:14px;color:#14532D">Разложено ${rub(sum)} из ${rub(o.amount)}</span><b style="color:#15803D">✓</b></div>`;
+  return `<div class="warn">Разложено ${rub(sum)} из ${rub(o.amount)} · ${d > 0 ? 'не хватает ' + rub(d) : 'лишнее ' + rub(-d)}</div>`;
+}
+document.addEventListener('input', (e) => {
+  if (!incSplit) return;
+  const m = /^is-(cap|debt|byt)$/.exec(e.target.id); if (!m) return;
+  const o = D.ops.find((x) => x.id === incSplit.id); if (!o) return;
+  incSplit[m[1]] = e.target.value;
+  if (m[1] !== 'byt') {
+    const c = num(incSplit.cap) || 0, d = num(incSplit.debt) || 0;
+    incSplit.byt = fmtIn(Math.max(+o.amount - c - d, 0));
+    const b = document.getElementById('is-byt'); if (b) b.value = incSplit.byt;
+  }
+  ['cap', 'debt', 'byt'].forEach((k) => { const el = document.getElementById('is-p-' + k); if (el) el.textContent = pctOf(num(incSplit[k]), +o.amount);
+    const w = document.getElementById('is-w-' + k); if (w) { const was = +w.dataset.was; w.innerHTML = Math.abs((num(incSplit[k]) || 0) - was) > 0.005 ? 'было ' + rub(was) : '&nbsp;'; } });
+  const box = document.getElementById('is-check'); if (box) box.innerHTML = incSplitCheck(o);
 });
 
 // ---------- порядок категорий ----------
@@ -812,7 +861,7 @@ function render() {
   const fn = views[r] || vHome;
   if (r !== 'add' && r !== 'cat-order') draft = null;
   if (r !== 'cat-order') catEdit = null;
-  if (r !== 'env') envAdj = null;
+  if (r !== 'env') { envAdj = null; incSplit = null; }
   if (r !== 'voice' && listening) stopRec();
   $app.innerHTML = fn(id);
   const main = { '': 'home', history: 'history', debts: 'debts', debt: 'debts', 'debt-edit': 'debts', capital: 'capital', invest: 'capital' }[r] || '';
@@ -841,6 +890,25 @@ document.addEventListener('click', async (ev) => {
   }
   if (a === 'logout') { if (confirm('Изменить подключение? Данные в базе останутся.')) { const old = cfg; cfg = null; $app.innerHTML = vSetup(); cfg = null; document.getElementById('cfg-url').value = old.url; document.getElementById('cfg-key').value = old.key; localStorage.removeItem(CFG_KEY); document.getElementById('nav').classList.add('hide'); } return; }
 
+  if (a === 'is-open') { const o = D.ops.find((x) => String(x.id) === v); if (!o) return; incSplit = { id: o.id, cap: fmtIn(+o.alloc_cap || 0), debt: fmtIn(+o.alloc_debt || 0), byt: fmtIn(+o.alloc_byt || 0) }; render(); return; }
+  if (a === 'is-close') { incSplit = null; render(); return; }
+  if (a === 'is-reset') {
+    const o = D.ops.find((x) => x.id === incSplit.id), st = D.settings, A = +o.amount;
+    if (o.to_capital) incSplit = { id: o.id, cap: fmtIn(A), debt: '0', byt: '0' };
+    else { const d = r2(A * st.pct_debt / 100), c = r2(A * st.pct_cap / 100); incSplit = { id: o.id, cap: fmtIn(c), debt: fmtIn(d), byt: fmtIn(r2(A - d - c)) }; }
+    render(); return;
+  }
+  if (a === 'is-save') {
+    const o = D.ops.find((x) => x.id === incSplit.id);
+    const c = num(incSplit.cap), d = num(incSplit.debt), b = num(incSplit.byt);
+    if ([c, d, b].some((x) => x == null || x < 0) || Math.abs(r2(c + d + b) - +o.amount) >= 0.005) { toast('Сумма по конвертам должна быть ' + rub(o.amount)); return; }
+    return act(async () => { await upd('tw_operations', o.id, { alloc_cap: r2(c), alloc_debt: r2(d), alloc_byt: r2(b) }); incSplit = null; }, 'Разбивка сохранена');
+  }
+  if (a === 'is-del') {
+    const o = D.ops.find((x) => x.id === incSplit.id);
+    if (!confirm(`Удалить доход «${o.category || 'Доход'}» на ${rub(o.amount)}? Он уйдёт из всех конвертов.`)) return;
+    return act(async () => { await del('tw_operations', o.id); incSplit = null; }, 'Удалено');
+  }
   if (a === 'ea-open') { envAdj = { env: v, real: '', note: '' }; render(); setTimeout(() => { const i = document.getElementById('ea-real'); if (i) i.focus(); }, 50); return; }
   if (a === 'ea-close') { envAdj = null; render(); return; }
   if (a === 'ea-save') {
