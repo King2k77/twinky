@@ -175,7 +175,7 @@ function calc() {
   for (const o of D.ops) {
     const a = +o.amount;
     if (monthKey(o.op_date) === m) {
-      if (o.kind === 'income' && !o.to_capital) e.monIn += a;
+      if (o.kind === 'income' && !o.to_capital && o.via !== 'start') e.monIn += a;
       if (o.kind === 'expense') { e.monOut += a; if (isFood(o)) e.monFood += a; }
     }
     if (o.kind === 'income') {
@@ -216,28 +216,25 @@ const bar = (pct, color, bg) => `<div class="bar" style="background:${bg || '#EC
 function vHome() {
   const e = calc(), s = D.settings;
   const lack = e.monthlyPay - e.debtMonthIn;
-  const pend = e.pending > 0 ? `
+  const mon = MONTHS[+monthKey().slice(5) - 1];
+  const capTotal = e.cap + e.invested;
+  const pend = `
     <div class="hero" style="background:#3B1A73">
-      <span class="lbl">Пришло ${rub(e.pending)}</span>
+      <div class="mini"><span class="lbl" style="color:#DCD0F7;opacity:1">Доход за ${mon}</span><span class="big">${rub(e.monIn)}</span></div>
       <div class="grid2">
-        <div class="mini"><span style="color:#FDBA74;opacity:1">Долги ${+s.pct_debt}%</span><span style="font-size:20px;font-weight:700">${rub(e.pendDebt)}</span></div>
-        <div class="mini"><span style="color:#86EFAC;opacity:1">Капитал ${+s.pct_cap}%</span><span style="font-size:20px;font-weight:700">${rub(e.pendCap)}</span></div>
+        <a class="mini" href="#/history"><span style="color:#FDBA74;opacity:1">Расходы</span><span style="font-size:20px;font-weight:700">${rub(e.monOut)}</span></a>
+        <a class="mini" href="#/capital"><span style="color:#86EFAC;opacity:1">Капитал ${+s.pct_cap}%</span><span style="font-size:20px;font-weight:700">${rub(capTotal)}</span></a>
       </div>
-      <button class="btn white" data-a="setaside">Разложил по конвертам</button>
-    </div>` : `
-    <div class="hero" style="background:#3B1A73">
-      <span class="lbl">Всё разложено по конвертам</span>
-      <span style="font-size:15px">Новый доход добавь через «+» или скажи Siri: «Твинки, доход 180000 работа»</span>
+      ${e.pending > 0 ? `<span style="font-size:13px;color:#DCD0F7">Пришло ${rub(e.pending)} — отложи ${rub(e.pendDebt)} на долги и ${rub(e.pendCap)} в капитал</span>
+      <button class="btn white" data-a="setaside">Разложил по конвертам</button>` : ''}
     </div>`;
   return `<div class="wrap">
     <div class="top"><div style="flex:1"><div class="sub">${monthName(monthKey())}</div><h1>Твинки</h1></div>
       <a class="round" href="#/settings" aria-label="Настройки"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#15171A" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></a></div>
     ${pend}
-    <div class="card" style="gap:0;padding:4px 16px">
-      <a class="li" href="#/history"><span class="grow"><b>Доходы</b><span class="note">за ${MONTHS[+monthKey().slice(5) - 1]}</span></span><span style="font-weight:700;font-size:17px;color:#15803D;white-space:nowrap">+${rub(e.monIn)}</span></a>
-      <a class="li" href="#/history"><span class="grow"><b>Расходы</b><span class="note">за ${MONTHS[+monthKey().slice(5) - 1]}</span></span><span style="font-weight:700;font-size:17px;white-space:nowrap">−${rub(e.monOut)}</span></a>
-      <a class="li" href="#/history"><span class="grow"><b>Расходы на еду</b><span class="note">${e.monOut ? Math.round(e.monFood / e.monOut * 100) + '% всех расходов' : 'за ' + MONTHS[+monthKey().slice(5) - 1]}</span></span><span style="font-weight:700;font-size:17px;white-space:nowrap">−${rub(e.monFood)}</span></a>
-    </div>
+    <a class="card" href="#/history" style="flex-direction:row;align-items:center;gap:12px">
+      <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b>Расходы на еду</b><span class="note">${e.monOut ? Math.round(e.monFood / e.monOut * 100) + '% всех расходов за ' + mon : 'за ' + mon}</span></span>
+      <span style="font-weight:700;font-size:17px;white-space:nowrap">${rub(e.monFood)}</span></a>
     <details class="env" id="env" ${envOpen ? 'open' : ''}>
       <summary class="card" style="flex-direction:row;align-items:center;gap:12px">
         <span style="flex:1;display:flex;flex-direction:column;gap:4px"><b style="font-size:17px">Конверты</b>
@@ -504,6 +501,12 @@ function vSettings() {
     <div class="card"><div class="grid2"><label class="f">Новая категория<input id="c-name" placeholder="Например, Кафе"></label><label class="f">Конверт<select id="c-env"><option value="byt">Быт</option><option value="debt">Долги</option></select></label></div>
       <button class="btn ghost" data-a="cat-add">Добавить категорию</button>
       <span class="note">Siri узнаёт категорию по первым буквам названия: «столовая» поймёт и как «в столовой».</span></div>
+    <h2>Стартовые остатки</h2>
+    <div class="card">
+      <span class="note">Сколько денег у тебя сейчас фактически лежит в каждом конверте. Запишется один раз как «Стартовый остаток» и не попадёт в доходы месяца. Если ошибся — удали эту запись в «Истории» и введи заново.</span>
+      <div class="grid3"><label class="f">Быт<input id="st-byt" inputmode="decimal" placeholder="0"></label><label class="f">Долги<input id="st-debt" inputmode="decimal" placeholder="0"></label><label class="f">Капитал<input id="st-cap" inputmode="decimal" placeholder="0"></label></div>
+      <button class="btn ghost" data-a="start-save">Записать остатки</button>
+    </div>
     <h2>Подключение</h2>
     <div class="card"><span class="note">Адрес базы: ${esc(cfg.url)}</span>
       <button class="btn ghost" data-a="logout">Изменить подключение или пароль</button></div>
@@ -678,6 +681,12 @@ document.addEventListener('click', async (ev) => {
     if ([p.pct_byt, p.pct_debt, p.pct_cap].some((x) => x == null || x < 0)) { toast('Проценты должны быть числами'); return; }
     if (Math.abs(p.pct_byt + p.pct_debt + p.pct_cap - 100) > 0.001) { toast('Сейчас в сумме ' + (p.pct_byt + p.pct_debt + p.pct_cap) + '%, нужно 100%'); return; }
     return act(() => upd('tw_settings', 1, p), 'Проценты сохранены');
+  }
+  if (a === 'start-save') {
+    const b = num(val('st-byt')) || 0, d = num(val('st-debt')) || 0, c = num(val('st-cap')) || 0;
+    if (b < 0 || d < 0 || c < 0 || b + d + c <= 0) { toast('Введи хотя бы одну сумму больше нуля'); return; }
+    if (!confirm(`Записать стартовые остатки: Быт ${rub(b)}, Долги ${rub(d)}, Капитал ${rub(c)}?`)) return;
+    return act(() => ins('tw_operations', { kind: 'income', amount: b + d + c, category: 'Стартовый остаток', alloc_byt: b, alloc_debt: d, alloc_cap: c, set_aside: true, via: 'start', op_date: today() }), 'Остатки записаны');
   }
   if (a === 'cat-add') { const name = val('c-name'); if (!name) { toast('Введи название'); return; } return act(() => ins('tw_categories', { name, envelope: val('c-env'), sort: D.categories.length + 1 }), 'Категория добавлена'); }
   if (a === 'cat-del') { const c = D.categories.find((x) => String(x.id) === v); if (!confirm(`Удалить категорию «${c.name}»? Старые операции останутся.`)) return; return act(() => del('tw_categories', v), 'Удалено'); }
