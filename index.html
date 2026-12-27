@@ -96,6 +96,9 @@ label.f textarea{height:80px;padding:12px 14px}
 'use strict';
 // ---------- настройки подключения ----------
 const CFG_KEY = 'twinky_cfg';
+// Адрес базы и публичный ключ (publishable) — их можно хранить открыто, данные защищены паролем.
+const DEFAULT_URL = 'https://lmexqgldggwqdsgawovy.supabase.co';
+const DEFAULT_KEY = 'sb_publishable_hVb7gti4vwxmJz2di0vnyw_ypS4veiZ';
 let cfg = null;
 try { cfg = JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); } catch (e) { cfg = null; }
 
@@ -485,12 +488,15 @@ function vSetup() {
   const c = cfg || {};
   return `<div class="wrap">
     <div class="top"><h1>Твинки</h1></div>
-    <div class="sub">Подключение к базе. Данные из Supabase: Project Settings → API (или Data API).</div>
-    <label class="f">Project URL<input id="cfg-url" value="${esc(c.url || '')}" placeholder="https://xxxx.supabase.co" autocapitalize="off" autocorrect="off"></label>
-    <label class="f">anon public key<input id="cfg-key" value="${esc(c.key || '')}" autocapitalize="off" autocorrect="off"></label>
-    <label class="f">Пароль Твинки<input id="cfg-secret" type="password" value="${esc(c.secret || '')}" autocapitalize="off"></label>
+    <div class="sub">Введи свой пароль Твинки — тот, что вписал в базу.</div>
+    <label class="f">Пароль Твинки<input id="cfg-secret" type="password" value="${esc(c.secret || '')}" autocapitalize="off" autocomplete="current-password"></label>
     <button class="btn" data-a="cfg-save" style="height:56px">Подключиться</button>
-    <div class="note">Всё хранится только на этом телефоне.</div>
+    <details style="font-size:13px;color:#5B6068"><summary style="cursor:pointer;padding:6px 0">Другая база (необязательно)</summary>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
+        <label class="f">Project URL<input id="cfg-url" value="${esc(c.url || DEFAULT_URL)}" autocapitalize="off" autocorrect="off"></label>
+        <label class="f">Publishable / anon key<input id="cfg-key" value="${esc(c.key || DEFAULT_KEY)}" autocapitalize="off" autocorrect="off"></label>
+      </div></details>
+    <div class="note">Пароль хранится только на этом телефоне.</div>
   </div>`;
 }
 
