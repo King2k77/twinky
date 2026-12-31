@@ -279,10 +279,7 @@ function vHome() {
       <button class="btn white" data-a="setaside">Разложил по конвертам</button>` : ''}
     </div>
 
-    <a class="card" href="#/history" style="flex-direction:row;align-items:center;gap:12px;background:#FFEEDF">
-      <span style="width:40px;height:40px;border-radius:12px;background:#F97316;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v8M5 3v4a2 2 0 004 0V3M7 11v10M17 21V3c-2 1.5-3 4-3 7v3h3"/></svg></span>
-      <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b>Расходы на еду</b><span class="note" style="color:#7A4A21">${e.monOut ? Math.round(e.monFood / e.monOut * 100) + '% всех расходов' : 'за ' + mon}</span></span>
-      <span style="font-weight:700;font-size:16px;white-space:nowrap">${rub(e.monFood)}</span></a>
+    ${homeBlocks()}
 
     <h2 style="margin:12px 0 0">Конверты</h2>
     <a class="card" href="#/env/cap"><div class="row"><span class="t">Капитал · ${+s.pct_cap}%</span><span class="v">${rub(e.cap)}</span></div>
@@ -381,9 +378,10 @@ function grabDraft() {
 }
 
 function dayTotals(list) {
+  const chips = getBlocks().filter((b) => b.on && b.history).map((b) => { const v = list.filter((o) => o.kind === 'expense' && inBlock(b, o)).reduce((t, o) => t + +o.amount, 0); const c = BCOL[b.color] || BCOL.orange; return v ? `<span style="font-size:12px;color:${c.chip};background:${c.bg};border-radius:8px;padding:2px 6px">${b.icon} ${rub(v)}</span>` : ''; }).join('');
   const inc = list.filter((o) => o.kind === 'income' && o.via !== 'adjust').reduce((t, o) => t + +o.amount, 0);
   const exp = list.filter((o) => o.kind === 'expense').reduce((t, o) => t + +o.amount, 0);
-  return `<span style="display:flex;gap:10px;white-space:nowrap;font-size:13px;font-weight:700">${inc ? `<span style="color:#15803D">+${rub(inc)}</span>` : ''}${exp ? `<span style="color:#15171A">−${rub(exp)}</span>` : ''}</span>`;
+  return `<span style="display:flex;gap:8px;white-space:nowrap;font-size:13px;font-weight:700;align-items:baseline;flex-wrap:wrap;justify-content:flex-end">${chips}${inc ? `<span style="color:#15803D">+${rub(inc)}</span>` : ''}${exp ? `<span style="color:#15171A">−${rub(exp)}</span>` : ''}</span>`;
 }
 function vHistory() {
   if (!histMonth) histMonth = monthKey();
@@ -577,6 +575,7 @@ function vSettings() {
   const s = D.settings;
   return `<div class="wrap">
     ${back('#/', 'Настройки')}
+    <a class="li" href="#/blocks" style="border-radius:18px;background:#F4F0FC"><span style="font-size:20px;width:28px;text-align:center">🧩</span><span class="grow"><b>Свои блоки</b><span class="note">карточки на главной и в истории</span></span><span class="note">›</span></a>
     <h2>Конверты, %</h2>
     <div class="card">
       <div class="grid3"><label class="f">Быт<input id="p-byt" inputmode="numeric" value="${+s.pct_byt}"></label><label class="f">Долги<input id="p-debt" inputmode="numeric" value="${+s.pct_debt}"></label><label class="f">Капитал<input id="p-cap" inputmode="numeric" value="${+s.pct_cap}"></label></div>
@@ -1006,6 +1005,80 @@ document.addEventListener('input', (e) => {
   const box = document.getElementById('calc-res'); if (box) box.innerHTML = calcResult();
 });
 
+// ---------- свои блоки ----------
+const BCOL = {
+  orange: { bg: '#FFEEDF', ic: '#F97316', sub: '#7A4A21', chip: '#C2410C' },
+  blue: { bg: '#EAF0FF', ic: '#2F5BD3', sub: '#4A5B7A', chip: '#24407F' },
+  green: { bg: '#E7F6EC', ic: '#15803D', sub: '#3F6B4E', chip: '#15803D' },
+  yellow: { bg: '#FEF7E6', ic: '#EAB308', sub: '#7A5B12', chip: '#A16207' },
+  purple: { bg: '#F1EAFE', ic: '#7C3AED', sub: '#5B4A7A', chip: '#6D28D9' },
+};
+const BICONS = ['🍴', '🚕', '🏋️', '🛒', '🎮', '💊', '🏠', '👕', '☕', '🎁', '📱', '🐾'];
+function getBlocks() {
+  const b = D.settings && D.settings.blocks;
+  if (Array.isArray(b)) return b;
+  return [{ id: 'food', name: 'Расходы на еду', icon: '🍴', color: 'orange', cats: D.categories.filter((c) => FOOD_RE.test(c.name)).map((c) => c.name), home: true, history: false, on: true, auto: true }];
+}
+function blockSum(b) {
+  const mk = monthKey(); let sum = 0, all = 0;
+  D.ops.forEach((o) => { if (o.kind !== 'expense' || monthKey(o.op_date) !== mk) return; all += +o.amount; if (inBlock(b, o)) sum += +o.amount; });
+  return { sum, pct: all ? Math.round(sum / all * 100) : 0 };
+}
+function blockCard(b, href) {
+  const c = BCOL[b.color] || BCOL.orange, v = blockSum(b);
+  return `<a class="card" ${href ? `href="${href}"` : ''} style="flex-direction:row;align-items:center;gap:12px;background:${c.bg}">
+      <span style="width:40px;height:40px;border-radius:12px;background:${c.ic};display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:20px">${b.icon}</span>
+      <span style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0"><b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.name || 'Без названия')}</b><span class="note" style="color:${c.sub}">${v.pct}% всех расходов</span></span>
+      <span style="font-weight:700;font-size:16px;white-space:nowrap">${rub(v.sum)}</span></a>`;
+}
+const inBlock = (b, o) => b.cats.includes(o.category) || (b.auto && FOOD_RE.test(String(o.category || '').trim()));
+const homeBlocks = () => getBlocks().filter((b) => b.on && b.home).map((b) => blockCard(b, '#/history')).join('');
+async function saveBlocks(list) {
+  try { await upd('tw_settings', 1, { blocks: list }); D.settings.blocks = list; }
+  catch (e) { if (/blocks/.test(e.message)) throw new Error('сначала запусти обновление базы для блоков (SQL)'); throw e; }
+}
+const tgl = (on, a, v, label) => `<button data-a="${a}" data-v="${v}" role="switch" aria-checked="${on}" aria-label="${label}" style="width:50px;height:30px;border-radius:15px;border:none;cursor:pointer;position:relative;flex-shrink:0;background:${on ? '#3B1A73' : '#D5D8D0'}"><span style="position:absolute;top:4px;${on ? 'right' : 'left'}:4px;width:22px;height:22px;border-radius:11px;background:#fff"></span></button>`;
+function vBlocks() {
+  const list = getBlocks();
+  return `<div class="wrap">
+    ${back('#/settings', 'Свои блоки')}
+    <span class="note" style="font-size:13px">Блоки — это карточки, которые считают расходы по выбранным категориям. Включай, выключай или создавай свои. Нажми на блок, чтобы изменить.</span>
+    ${list.map((b) => `<div class="card" style="gap:10px;padding:12px">${blockCard(b, '#/block/' + b.id)}
+      <div class="row" style="align-items:center;padding:0 4px"><span class="note" style="font-size:12px">${b.on ? [b.home && 'Главная', b.history && 'История по дням'].filter(Boolean).join(' · ') || 'нигде не показывается' : 'выключен'}</span>${tgl(b.on, 'bl-on', b.id, 'Показывать блок ' + esc(b.name))}</div></div>`).join('')}
+    <a href="#/block/new" style="min-height:52px;border:1.5px dashed #C9CDC4;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;color:#3B1A73">＋ Создать блок</a>
+  </div>`;
+}
+let blockDraft = null;
+function vBlock(id) {
+  if (!blockDraft || blockDraft._for !== id) {
+    const b = id === 'new' ? null : getBlocks().find((x) => x.id === id);
+    blockDraft = Object.assign({ _for: id }, b ? JSON.parse(JSON.stringify(b)) : { id: 'b' + Date.now().toString(36), name: '', icon: '🚕', color: 'blue', cats: [], home: true, history: true, on: true });
+  }
+  const d = blockDraft, c = BCOL[d.color] || BCOL.blue;
+  const cats = D.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  return `<div class="wrap">
+    ${back('#/blocks', id === 'new' ? 'Новый блок' : 'Изменить блок')}
+    <div class="card" style="gap:8px;padding:12px"><span class="note" style="font-size:12px;font-weight:700">ТАК БУДЕТ ВЫГЛЯДЕТЬ</span><div id="bl-prev">${blockCard(d)}</div>
+      <div class="row" style="align-items:center;padding:2px"><span class="note" style="font-size:12px">в истории у дня:</span><span id="bl-chip" style="font-size:12px;font-weight:700;color:${c.chip};background:${c.bg};border-radius:8px;padding:2px 6px">${d.icon} 350 ₽</span></div></div>
+    <label class="f">Название<input id="bl-name" value="${esc(d.name)}" placeholder="Например, Транспорт" maxlength="40" autocomplete="off" style="font-weight:600"></label>
+    <div class="f" style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:#5B6068"><span>Значок</span><div style="display:flex;flex-wrap:wrap;gap:8px">${BICONS.map((ic) => `<button data-a="bl-icon" data-v="${ic}" aria-label="Значок ${ic}" style="width:44px;height:44px;border-radius:12px;font-size:20px;cursor:pointer;${d.icon === ic ? 'border:2px solid #2F5BD3;background:#EAF0FF' : 'border:1px solid #DADDD5;background:#fff'}">${ic}</button>`).join('')}</div></div>
+    <div class="f" style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:#5B6068"><span>Цвет</span><div style="display:flex;gap:14px;padding:4px">${Object.keys(BCOL).map((k) => `<button data-a="bl-color" data-v="${k}" aria-label="Цвет ${k}" style="width:38px;height:38px;border-radius:19px;border:none;cursor:pointer;background:${BCOL[k].ic};${d.color === k ? 'box-shadow:0 0 0 3px #fff,0 0 0 5px #3B1A73' : ''}"></button>`).join('')}</div></div>
+    <div class="f" style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:#5B6068"><span>Какие категории считать</span><div class="chips">${cats.map((x) => `<button class="chip ${d.cats.includes(x.name) ? 'on' : ''}" data-a="bl-cat" data-v="${esc(x.name)}">${esc(x.name)}</button>`).join('')}</div></div>
+    <div class="card" style="padding:4px 14px;gap:0">
+      <div class="row" style="align-items:center;min-height:52px"><span style="display:flex;flex-direction:column;gap:1px"><b style="font-size:15px">На главной</b><span class="note" style="font-size:12px">карточка под конвертами</span></span>${tgl(d.home, 'bl-home', '', 'На главной')}</div>
+      <div style="height:1px;background:#ECEEE8"></div>
+      <div class="row" style="align-items:center;min-height:52px"><span style="display:flex;flex-direction:column;gap:1px"><b style="font-size:15px">В истории по дням</b><span class="note" style="font-size:12px">значок с суммой у каждого дня</span></span>${tgl(d.history, 'bl-hist', '', 'В истории по дням')}</div>
+    </div>
+    <button class="btn" data-a="bl-save" style="height:56px;font-size:16px">${id === 'new' ? 'Создать блок' : 'Сохранить'}</button>
+    ${id !== 'new' ? '<button data-a="bl-del" style="min-height:44px;border:none;background:none;font-size:15px;font-weight:600;color:#B42318;cursor:pointer">Удалить блок</button>' : ''}
+  </div>`;
+}
+document.addEventListener('input', (e) => {
+  if (!blockDraft || e.target.id !== 'bl-name') return;
+  blockDraft.name = e.target.value;
+  const p = document.getElementById('bl-prev'); if (p) p.innerHTML = blockCard(blockDraft);
+});
+
 // ---------- порядок категорий ----------
 function vCatOrder() {
   const cats = D.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.name.localeCompare(b.name));
@@ -1091,13 +1164,14 @@ function render() {
   const nav = document.getElementById('nav');
   if (!cfg) { nav.classList.add('hide'); $app.innerHTML = vSetup(); return; }
   nav.classList.remove('hide');
-  const views = { '': vHome, history: vHistory, add: vAdd, debts: vDebts, debt: vDebt, 'debt-edit': vDebtEdit, capital: vCapital, invest: vInvest, assets: vAssets, source: vSource, settings: vSettings, voice: vVoice, 'voice-check': vVoiceCheck, 'cat-order': vCatOrder, env: vEnv, calc: vCalc };
+  const views = { '': vHome, history: vHistory, add: vAdd, debts: vDebts, debt: vDebt, 'debt-edit': vDebtEdit, capital: vCapital, invest: vInvest, assets: vAssets, source: vSource, settings: vSettings, voice: vVoice, 'voice-check': vVoiceCheck, 'cat-order': vCatOrder, env: vEnv, calc: vCalc, blocks: vBlocks, block: vBlock };
   const fn = views[r] || vHome;
   if (r !== 'add' && r !== 'cat-order') draft = null;
   if (r !== 'cat-order') catEdit = null;
   if (r !== 'env') { envAdj = null; noteEdit = null; }
   if (r !== 'env' && r !== 'history') { incSplit = null; opEdit = null; }
   if (r !== 'history') histSel = null;
+  if (r !== 'block') blockDraft = null;
   if (r !== 'voice' && listening) stopRec();
   $app.innerHTML = fn(id);
   const main = { '': 'home', history: 'history', debts: 'debts', debt: 'debts', 'debt-edit': 'debts', capital: 'capital', invest: 'capital', calc: 'calc' }[r] || '';
@@ -1130,6 +1204,20 @@ document.addEventListener('click', async (ev) => {
   if (a === 'note-cancel') { noteEdit = null; render(); return; }
   if (a === 'note-save') { const env = noteEdit.env, text = noteEdit.text.trim(); return act(async () => { await saveNote(env, text); noteEdit = null; }, text ? 'Заметка сохранена' : 'Заметка удалена'); }
   if (a === 'note-del') { if (!confirm('Удалить заметку?')) return; const env = noteEdit.env; return act(async () => { await saveNote(env, ''); noteEdit = null; }, 'Заметка удалена'); }
+  if (a === 'bl-on') { const list = getBlocks().map((b) => Object.assign({}, b)); const b = list.find((x) => x.id === v); b.on = !b.on; return act(() => saveBlocks(list), b.on ? 'Блок включён' : 'Блок выключен'); }
+  if (a === 'bl-icon') { blockDraft.icon = v; render(); return; }
+  if (a === 'bl-color') { blockDraft.color = v; render(); return; }
+  if (a === 'bl-cat') { const i = blockDraft.cats.indexOf(v); i >= 0 ? blockDraft.cats.splice(i, 1) : blockDraft.cats.push(v); render(); return; }
+  if (a === 'bl-home') { blockDraft.home = !blockDraft.home; render(); return; }
+  if (a === 'bl-hist') { blockDraft.history = !blockDraft.history; render(); return; }
+  if (a === 'bl-save') {
+    const d = blockDraft; if (!d.name.trim()) { toast('Назови блок'); return; } if (!d.cats.length) { toast('Отметь хотя бы одну категорию'); return; }
+    const item = { auto: false, id: d.id, name: d.name.trim(), icon: d.icon, color: d.color, cats: d.cats.slice(), home: d.home, history: d.history, on: d.on !== false };
+    const list = getBlocks().filter((x) => x.id !== item.id).map((b) => Object.assign({}, b));
+    const idx = getBlocks().findIndex((x) => x.id === item.id); idx >= 0 ? list.splice(idx, 0, item) : list.push(item);
+    return act(async () => { await saveBlocks(list); blockDraft = null; go('#/blocks'); }, d._for === 'new' ? 'Блок создан' : 'Сохранено');
+  }
+  if (a === 'bl-del') { const d = blockDraft; if (!confirm(`Удалить блок «${d.name}»? Расходы останутся, пропадёт только карточка.`)) return; const list = getBlocks().filter((x) => x.id !== d.id); return act(async () => { await saveBlocks(list); blockDraft = null; go('#/blocks'); }, 'Блок удалён'); }
   if (a === 'calc-set') { const [k, val2] = v.split(':'); calcSt[k] = val2; render(); return; }
   if (a === 'hs-on') { histSel = new Set(); render(); return; }
   if (a === 'hs-off') { histSel = null; render(); return; }
@@ -1207,6 +1295,7 @@ document.addEventListener('click', async (ev) => {
       await upd('tw_categories', c.id, { name, envelope: catEdit.envelope });
       if (doOps) await api('tw_operations?kind=eq.expense&category=eq.' + encodeURIComponent(old), { method: 'PATCH', body: { category: name } });
       if (draft && draft.category === old) draft.category = name;
+      if (renamed && Array.isArray(D.settings.blocks) && D.settings.blocks.some((b) => b.cats.includes(old))) await saveBlocks(D.settings.blocks.map((b) => Object.assign({}, b, { cats: b.cats.map((x) => (x === old ? name : x)) })));
       catEdit = null;
     }, renamed ? `Теперь «${name}»` : 'Сохранено');
   }

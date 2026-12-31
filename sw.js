@@ -1,6 +1,6 @@
 // Твинки: кэш оболочки приложения, чтобы иконка открывалась быстро.
 // Данные всегда берутся из базы, их не кэшируем.
-const CACHE = 'twinky-v22';
+const CACHE = 'twinky-v23';
 const SHELL = ['./', './index.html', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
