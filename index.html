@@ -246,7 +246,7 @@ const invMonthly = (i) => i.monthly_rate != null && i.monthly_rate !== '' ? +i.a
 const invReceived = (i) => D.ops.filter((o) => o.investment_id === i.id && o.kind === 'income').reduce((s, o) => s + +o.amount, 0);
 const srcLabel = (o) => {
   if (o.via === 'adjust') return ENV_NAME[envOf(o)] || '';
-  if (o.kind === 'income') return o.to_capital ? 'в Капитал' : 'по конвертам';
+  if (o.kind === 'income') { const one = ['byt', 'debt', 'cap'].filter((k) => +o['alloc_' + k] > 0); return o.to_capital ? 'в Капитал' : one.length === 1 && o.set_aside && o.via !== 'start' ? 'в ' + ENV_NAME[one[0]] : 'по конвертам'; }
   if (o.kind === 'invest') return 'из Капитала';
   if (o.source === 'byt') return 'Быт';
   if (o.source === 'debt') return 'Долги';
@@ -318,7 +318,7 @@ function vAdd() {
       <button class="chip src ${draft.source === 'debt' ? 'on' : ''}" data-a="src" data-v="debt">Долги · ${rub(e.debt)}</button>
       ${e.cards.map((c) => `<button class="chip src ${draft.source === 'card:' + c.id ? 'on' : ''}" data-a="src" data-v="card:${c.id}">${esc(c.name)}</button>`).join('')}</div></label>
     ${isDebtCat(draft.category) && !String(draft.source).startsWith('card:') ? debtPicker() : ''}` : `
-    <label class="f" style="flex-direction:row;align-items:center;gap:10px;color:#15171A;font-size:15px"><input type="checkbox" id="f-tocap" ${draft.to_capital ? 'checked' : ''} style="width:22px;height:22px">Целиком в Капитал (выплата по вложению)</label>`;
+    ${incTargetBlock(e)}`;
   return `<div class="wrap">
     ${back('#/', 'Новая операция')}
     <div class="seg"><button class="${k === 'expense' ? 'on' : ''}" data-a="kind" data-v="expense">Расход</button><button class="${k === 'income' ? 'on' : ''}" data-a="kind" data-v="income">Доход</button></div>
@@ -331,7 +331,6 @@ function vAdd() {
     ${srcs}
     <div class="grid2"><label class="f">Дата<input type="date" id="f-date" value="${esc(draft.op_date)}"></label>
     <label class="f">Комментарий<input id="f-note" value="${esc(draft.note)}" placeholder="Необязательно"></label></div>
-    ${k === 'income' && !draft.to_capital ? `<div class="note">Разделится так: Быт ${+D.settings.pct_byt}% · Долги ${+D.settings.pct_debt}% · Капитал ${+D.settings.pct_cap}%</div>` : ''}
     <button class="btn" data-a="save-op" style="height:56px;margin-top:6px">Сохранить</button>
   </div>`;
 }
@@ -356,13 +355,29 @@ function autoPickDebt() {
   draft.debt_id = String(d.id);
   if (!num(draft.amount) && debtPayAmt(d)) draft.amount = String(debtPayAmt(d));
 }
+function incTargetBlock(e) {
+  const to = draft.inc_to || '', st = D.settings, A = num(draft.amount) || 0;
+  const seg = `<div class="seg"><button class="${!to ? 'on' : ''}" data-a="inc-mode" data-v="split">По конвертам</button><button class="${to ? 'on' : ''}" data-a="inc-mode" data-v="one">В один конверт</button></div>`;
+  if (!to) {
+    const d = r2(A * st.pct_debt / 100), c = r2(A * st.pct_cap / 100);
+    return `<div class="f" style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:#5B6068"><span>Куда положить</span>${seg}
+      <div style="background:#EDE7FA;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;color:#3B1A73"><b style="font-size:13px">Разделится по процентам</b><span style="font-size:13px">${A ? `Капитал ${rub(c)} · Долги ${rub(d)} · Быт ${rub(r2(A - d - c))}` : `Капитал ${+st.pct_cap}% · Долги ${+st.pct_debt}% · Быт ${+st.pct_byt}%`}</span></div></div>`;
+  }
+  const col = { cap: '#15803D', debt: '#C2410C', byt: '#2F5BD3' };
+  const row = (k) => { const on = to === k; return `<button data-a="inc-to" data-v="${k}" style="display:flex;align-items:center;gap:12px;min-height:52px;padding:0 14px;border-radius:14px;cursor:pointer;text-align:left;font-family:inherit;${on ? 'border:2px solid #3B1A73;background:#F4F0FC' : 'border:1px solid #DADDD5;background:#fff'}">
+      <span style="width:22px;height:22px;border-radius:11px;box-sizing:border-box;flex-shrink:0;${on ? 'border:7px solid #3B1A73;background:#fff' : 'border:2px solid #C9CDC4'}"></span><span style="width:10px;height:10px;border-radius:5px;background:${col[k]};flex-shrink:0"></span>
+      <span style="flex:1;display:flex;flex-direction:column;gap:1px"><b style="font-size:15px;color:#15171A">${ENV_NAME[k]}</b><span style="font-size:12px;color:#5B6068">сейчас ${rub(e[k])}</span></span></button>`; };
+  const others = ['cap', 'debt', 'byt'].filter((k) => k !== to).map((k) => '«' + ENV_NAME[k] + '»').join(' и ');
+  return `<div class="f" style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:#5B6068"><span>Куда положить</span>${seg}
+    <div style="display:flex;flex-direction:column;gap:6px">${row('cap')}${row('debt')}${row('byt')}</div>
+    <div style="background:#FFF1E8;border-radius:16px;padding:12px 14px;font-size:13px;color:#9A3412"><b>${A ? 'Все ' + rub(A) : 'Вся сумма'} ${A ? 'пойдут' : 'пойдёт'} в «${ENV_NAME[to]}»</b> — в ${others} ничего</div></div>`;
+}
 function grabDraft() {
   if (!draft) return;
   const g = (id) => document.getElementById(id);
   if (g('f-amount')) draft.amount = g('f-amount').value;
   if (g('f-date')) draft.op_date = g('f-date').value || today();
   if (g('f-note')) draft.note = g('f-note').value;
-  if (g('f-tocap')) draft.to_capital = g('f-tocap').checked;
 }
 
 function vHistory() {
@@ -1218,6 +1233,8 @@ document.addEventListener('click', async (ev) => {
   if (a === 'setaside') return act(() => api('tw_operations?kind=eq.income&set_aside=eq.false', { method: 'PATCH', body: { set_aside: true } }), 'Отлично, разложено');
 
   // форма операции
+  if (a === 'inc-mode') { grabDraft(); draft.inc_to = v === 'one' ? (draft.inc_to || 'debt') : ''; render(); return; }
+  if (a === 'inc-to') { grabDraft(); draft.inc_to = v; render(); return; }
   if (a === 'kind') { grabDraft(); draft.kind = v; draft.category = v === 'expense' ? ((D.categories[0] || {}).name || '') : ''; draft.income_source_id = ''; render(); return; }
   if (a === 'cat') { grabDraft(); draft.category = v; const c = D.categories.find((x) => x.name === v);
     if (c && c.envelope === 'debt') { if (!String(draft.source).startsWith('card:')) draft.source = 'debt'; if (!draft.debt_id) autoPickDebt(); }
@@ -1242,10 +1259,12 @@ document.addEventListener('click', async (ev) => {
     } else {
       row.category = draft.category || 'Доход';
       if (draft.income_source_id) row.income_source_id = +draft.income_source_id;
-      row.to_capital = !!draft.to_capital;
+      const to = draft.inc_to || '';
+      if (to) { const A = row.amount; Object.assign(row, { alloc_byt: to === 'byt' ? A : 0, alloc_debt: to === 'debt' ? A : 0, alloc_cap: to === 'cap' ? A : 0, set_aside: true, to_capital: to === 'cap' }); }
+      else row.to_capital = false;
     }
     const kind = draft.kind;
-    return act(async () => { await ins('tw_operations', row); draft = null; go('#/'); }, kind === 'income' ? 'Доход записан и разделён по конвертам' : 'Расход записан');
+    return act(async () => { await ins('tw_operations', row); draft = null; go('#/'); }, kind === 'income' ? (draft.inc_to ? `Доход записан в «${ENV_NAME[draft.inc_to]}»` : 'Доход записан и разделён по конвертам') : 'Расход записан');
   }
 
   // история
